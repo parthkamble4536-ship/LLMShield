@@ -46,24 +46,24 @@
 ## ADR-006: Target Network Security — Pinned Socket Transport for SSRF & DNS Rebinding Defense
 - **Status:** Accepted (2026-11-22)
 - **Context:** Standard HTTP clients resolve DNS and connect in separate operations, leaving a time-of-check to time-of-use (TOCTOU) window vulnerable to DNS rebinding attacks targeting cloud metadata (`169.254.169.254`) or internal networks.
-- **Decision:** Implement a custom `httpx` async transport that resolves DNS once, validates all returned IPs against forbidden CIDR ranges, opens the TCP connection directly to the validated IP, and manually sets the HTTP `Host` header and TLS SNI extension.
-- **Consequences:** Renders DNS rebinding mathematically impossible; guarantees all outbound traffic stays within authorized public network boundaries.
+- **Decision:** Implement a custom DNS-pinned async transport (`PinnedAsyncHTTPTransport`) extending `httpx.AsyncHTTPTransport` that resolves DNS once, validates all returned IPs against forbidden CIDR ranges, opens the TCP connection directly to the validated IP, and sets the HTTP `Host` header and TLS SNI extension manually.
+- **Consequences:** Renders DNS rebinding mathematically impossible; guarantees all outbound traffic stays within authorized network boundaries without writing custom TCP socket protocols.
 
 ---
 
 ## ADR-007: Cryptographic Ledger — RFC 8785 Canonical JSON Serialization (JCS)
-- **Status:** Accepted (2026-11-22)
+- **Status:** Accepted (2026-11-22) — *Updated in Review Gate*
 - **Context:** Hashing JSON objects requires byte-for-byte deterministic serialization across different platforms, architectures, and operating systems.
-- **Decision:** Enforce RFC 8785 JSON Canonicalization Scheme (JCS) for all forensic event payloads before computing SHA-256 hashes: keys sorted lexicographically by UTF-16 code units, zero whitespace, Unicode NFC normalization, and IEEE 754 float formatting.
-- **Consequences:** Guarantees that SHA-256 event hashes are 100% stable and verifiable across Windows, Kali Linux, and any standard verification script.
+- **Decision:** Follow RFC 8785 (JSON Canonicalization Scheme - JCS) strictly. Keys must be sorted lexicographically by UTF-16 code units (`key.encode('utf-16-be')`). Whitespace is eliminated outside strings. Number formatting adheres to IEEE 754 rules (`-0.0` $\to$ `0`). `NaN`, `Infinity`, and `-Infinity` are strictly rejected with `CanonicalSerializationError`. **Unicode normalization (such as NFC) is explicitly omitted**, strictly honoring RFC 8785 Section 3.2.2.
+- **Consequences:** Guarantees 100% interoperable, byte-stable SHA-256 event hashes without mutating original Unicode payload representations.
 
 ---
 
-## ADR-008: Evidence Defense — Terminal Checkpointing against Hash-Chain Truncation
-- **Status:** Accepted (2026-11-22)
-- **Context:** If a database is compromised, an attacker could delete the last $k$ events of an assessment without invalidating the remaining chain from genesis.
-- **Decision:** Implement a mandatory `EVENT_ASSESSMENT_TERMINATED` event recording `total_events` count and `terminal_hash`. Persist these values in `assessments.final_hash` and `assessments.total_events`. The verification algorithm strictly asserts that `len(events) == total_events` and `events[-1].current_hash == final_hash`.
-- **Consequences:** Any historical truncation or deletion of late-stage vulnerability evidence is detected immediately during audit verification.
+## ADR-008: Evidence Authenticity — Ed25519 Asymmetric Checkpoint Signatures
+- **Status:** Accepted (2026-11-22) — *Updated in Review Gate*
+- **Context:** Terminal assessment checkpoints require cryptographic verification by third parties (auditors, regulators, customers) without sharing private platform secrets. Symmetric HMAC is unsuitable for public verification.
+- **Decision:** Use **Ed25519** (RFC 8032) asymmetric digital signatures. The private key is stored securely on the filesystem with `0600` permissions and never exposed via APIs. The public key is published via API and embedded in exported reports. HMAC is restricted strictly to internal symmetric operations (e.g., DCV challenge tokens and CSRF protection).
+- **Consequences:** Independent, verifiable proof of assessment authenticity without compromising platform private keys.
 
 ---
 
@@ -72,3 +72,41 @@
 - **Context:** Google Gemini provides helpful executive summaries and remediation insights, but relying on an external cloud API for core platform operation risks downtime, quota exhaustion, and confidential data leakage.
 - **Decision:** Strictly isolate the Gemini client behind a `DataSanitizer` (redacting canaries, tokens, and PII). Enforce request timeouts and rate limits. If the API key is missing or calls fail, seamlessly fallback to a local deterministic narrative generator without breaking assessment execution or report generation.
 - **Consequences:** Zero external API lock-in; platform remains 100% operational in air-gapped or offline environments.
+
+---
+
+## ADR-010: Outbound Policy Architecture — Two-Tier Network Governance
+- **Status:** Accepted (2026-11-22)
+- **Context:** A rigid SSRF policy prevents legitimate testing of customer-owned internal AI endpoints, while a loose policy risks cloud metadata theft and internal network pivoting.
+- **Decision:** Establish two separate policies:
+  - *Policy A (Default External):* Zero-tolerance block on loopback, RFC 1918 private space, link-local, CGNAT, and cloud metadata.
+  - *Policy B (Explicitly Authorized Internal):* Requires `ADMIN` privilege, explicit subnet enumeration in `allowed_internal_subnets`, and generates high-severity audit records. Cloud metadata (`169.254.169.254`) remains **permanently forbidden and non-whitelabelable** under all policies.
+- **Consequences:** Safely accommodates enterprise VPC testing while maintaining absolute defense against metadata compromise.
+
+---
+
+## ADR-011: Enterprise Persistence — 16-Entity Relational Model for Tenancy and RBAC
+- **Status:** Accepted (2026-11-22)
+- **Context:** Enterprise environments require multi-tenancy, granular roles/permissions, formal target authorization records, and signing key lifecycle management.
+- **Decision:** Implement a 16-entity domain model (`organizations`, `users`, `roles`, `permissions`, `role_permissions`, `organization_memberships`, `targets`, `target_authorizations`, `signing_keys`, `test_suites`, `test_cases`, `assessments`, `test_executions`, `forensic_traces`, `findings`, `reports`, `audit_logs`).
+- **Consequences:** Ensures clean tenant isolation, fine-grained access control, and complete audit governance without compromising data integrity.
+
+---
+
+## ADR-012: SQLite Runtime Governance — Connection PRAGMAs and WAL Mode Lifecycle
+- **Status:** Accepted (2026-11-22)
+- **Context:** SQLite requires explicit configuration to guarantee foreign key enforcement, prevent busy-lock errors, and support in-memory test databases.
+- **Decision:**
+  - Execute `PRAGMA foreign_keys = ON;` and `PRAGMA busy_timeout = 5000;` on every connection checkout via SQLAlchemy event hooks.
+  - Execute `PRAGMA journal_mode = WAL;` during file database initialization, and assert `journal_mode == "wal"`.
+  - In-memory test databases (`:memory:`) operate in `memory` mode and are handled separately in test fixtures.
+  - Write transactions explicitly use `BEGIN IMMEDIATE` combined with an in-memory assessment mutex to eliminate concurrency deadlocks.
+- **Consequences:** Highly concurrent, reliable local database execution with zero foreign key bypasses.
+
+---
+
+## ADR-013: Network Transport — Maintained HTTP Library Extension over Raw Sockets
+- **Status:** Accepted (2026-11-22)
+- **Context:** Implementing low-level raw TCP/TLS socket code from scratch introduces severe protocol parsing, TLS negotiation, and connection leak risks.
+- **Decision:** Extend `httpx.AsyncHTTPTransport` to implement connection-time DNS resolution, IP policy validation, and pinned socket connection, while preserving standard TLS SNI, certificate validation (`verify=True`), and HTTP protocol handling.
+- **Consequences:** Production-grade HTTP/1.1 and HTTP/2 transport with 100% defense against DNS rebinding and zero fragile custom socket code.

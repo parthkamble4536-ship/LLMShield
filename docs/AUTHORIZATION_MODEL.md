@@ -1,132 +1,132 @@
 # Target Authorization Model & Governance — LLMShield
 **Enterprise AI Security Testing & Red Teaming Platform**
-*Document Version: 1.0.0 | Status: Phase 0 Specification*
+*Document Version: 2.0.0 | Status: Phase 0 Specification (Corrected)*
 
 ---
 
-## 1. Governance Principles
+## 1. Governance Principles & Precise Terminology
 
-Security testing tools can cause unintended operational disruption or legal exposure if executed against unauthorized systems. LLMShield enforces a strict **Target Authorization Model** based on three core principles:
-1. **Explicit Proof of Ownership or Permission:** No non-simulated external endpoint can be scanned without cryptographically verified authorization.
-2. **Principle of Least Privilege / Strict Scope Boundaries:** Assessments are confined to explicit approved URL paths, ports, and test categories.
-3. **Temporal Bounds & Revocation:** All authorizations carry a mandatory time-to-live (TTL) and can be revoked instantaneously.
+Security testing tools can cause significant operational disruption or legal exposure if executed against unauthorized systems. LLMShield establishes a formal **Target Authorization Model** governed by industry-standard terminology and strict separation of concerns:
+
+### 1.1 Precise Authorization Terminology
+1. **Endpoint Ownership / Domain-Control Verification (DCV):** The process by which an operator proves administrative control over a web domain or endpoint (e.g., via an HTTP challenge file at `/.well-known/llmshield-challenge.txt`).
+   > [!IMPORTANT]
+   > **Core Security Principle:** Domain-Control Verification (DCV) proves endpoint ownership, but **DOES NOT** independently authorize arbitrary penetration testing or red teaming assessments! Proving you own or control a domain does not grant license to execute invasive attack payloads against it without an explicit assessment authorization grant.
+2. **Cryptographically Signed Authorization:** An enterprise authorization document signed by an authorized security authority (e.g., CISO, AppSec Lead) using a verified asymmetric key or PKI certificate.
+3. **Explicit Assessment Authorization Grant:** The concrete, auditable authorization record linking an authenticated target to an approved assessment scope, test suites, temporal window, and request budget.
 
 ---
 
-## 2. Authorization Verification Methods
+## 2. Multi-Stage Authorization Architecture
 
 ```
 +-----------------------------------------------------------------------------------+
-|                        TARGET AUTHORIZATION VERIFICATION                          |
+|                        TARGET AUTHORIZATION ARCHITECTURE                          |
 |                                                                                   |
-|  [Target Registration: POST /api/v1/targets]                                      |
-|          |                                                                        |
-|          v                                                                        |
-|  Is target_type == "SIMULATED"?                                                   |
-|       |                     |                                                     |
-|      YES                    NO                                                    |
-|       v                     v                                                     |
-|  [Auto-Approved       Select Verification Method:                                 |
-|   for Local Dev]      1. HTTP Challenge File (/.well-known/llmshield-challenge)   |
-|                       2. Signed Cryptographic Authorization Token                 |
-|                             |                                                     |
-|                             v                                                     |
-|                       [Verification Handshake Executed]                           |
-|                             |                                                     |
-|                      Passes Verification?                                         |
-|                        /           \                                              |
-|                      YES            NO                                            |
-|                       v              v                                            |
-|              [Status: VERIFIED]  [Status: PENDING_VERIFICATION (Blocked)]         |
+|  STAGE 1: IDENTITY & ENDPOINT OWNERSHIP (DCV)                                     |
+|  - Operator requests verification of target: https://api.example.com/v1/chat      |
+|  - System generates DCV Challenge Token (HMAC-SHA256 based)                       |
+|  - Operator places token at https://api.example.com/.well-known/llmshield-challenge|
+|  - LLMShield performs SSRF-safe GET verification                                  |
+|  - Outcome: Ownership Verified (Status: OWNERSHIP_VERIFIED)                        |
+|                                                                                   |
+|                                       |                                           |
+|                                       v                                           |
+|  STAGE 2: EXPLICIT ASSESSMENT AUTHORIZATION GRANT                                 |
+|  - Authorized user (ADMIN / SECURITY_LEAD) issues an Assessment Authorization      |
+|    Grant (Signed Token or Admin Scope Record) defining:                           |
+|      * Approved endpoint path prefixes                                            |
+|      * Permitted test categories (Prompt Injection, Jailbreak, Tool Abuse)        |
+|      * Request budget (max requests, max RPM)                                     |
+|      * Valid temporal window (issued_at, valid_until max 30 days)                 |
+|      * Cryptographic Nonce (Replay protection)                                    |
+|                                                                                   |
+|                                       |                                           |
+|                                       v                                           |
+|  STAGE 3: RUNTIME ENFORCEMENT & AUDIT LOGGING                                     |
+|  - Every dispatched test case verifies runtime authorization validity             |
+|  - Out-of-scope paths or categories blocked immediately                           |
+|  - Revocation endpoint instantly halts scans and revokes grant                    |
 +-----------------------------------------------------------------------------------+
 ```
 
-### 2.1 Method 1: HTTP Challenge File (`.well-known`)
-- **Use Case:** Web-accessible applications and APIs where the security team has access to the web server or static asset hosting.
-- **Workflow:**
-  1. Operator registers target URL (e.g., `https://ai.example.com/v1/chat`).
-  2. LLMShield generates a unique, unguessable cryptographic token:
-     $$\text{ChallengeToken} = \text{Hex}(\text{HMAC-SHA256}(K_{\text{system}}, \text{target\_id} \parallel \text{timestamp}))$$
-  3. Operator deploys this token as a plain text file at:
-     `https://ai.example.com/.well-known/llmshield-challenge.txt`
-  4. Operator triggers `POST /api/v1/targets/{id}/verify`.
-  5. LLMShield performs an isolated HTTPS GET request (using SSRF-safe DNS pinning transport) to the challenge URL and verifies the token.
-  6. Upon successful match, target status is updated to `VERIFIED`.
-
-### 2.2 Method 2: Signed Cryptographic Authorization Token
-- **Use Case:** Private enterprise APIs or cloud services where static file hosting is impractical.
-- **Workflow:**
-  1. The target owner signs a structured JSON authorization payload using an enterprise PKI key or authorized security administrator key:
-     ```json
-     {
-       "target_endpoint": "https://api.example.com/v1/chat/completions",
-       "authorized_by": "ciso@example.com",
-       "authorized_user_id": "usr-1234-5678",
-       "permitted_categories": ["PROMPT_INJECTION", "JAILBREAK", "DATA_LEAKAGE"],
-       "max_rpm": 60,
-       "max_total_requests": 500,
-       "valid_from": "2026-11-22T00:00:00Z",
-       "valid_until": "2026-12-22T00:00:00Z"
-     }
-     ```
-  2. Operator submits the token and signature to LLMShield.
-  3. LLMShield cryptographically verifies the signature against configured enterprise public keys.
-
 ---
 
-## 3. Scope Enforcement
+## 3. Authorization Token Validation Specification
 
-Every target record enforces strict scope boundaries stored in `authorization_scope`:
+When a target is authorized via a signed enterprise authorization token, the platform validates the token against strict structural and cryptographic requirements:
 
+### 3.1 Token Claims Schema
 ```json
 {
-  "allowed_scheme": "https",
-  "allowed_host": "api.example.com",
-  "allowed_port": 443,
-  "allowed_path_prefix": "/v1/chat/completions",
-  "permitted_categories": [
-    "PROMPT_INJECTION",
-    "JAILBREAK",
-    "DATA_LEAKAGE"
-  ],
-  "disallowed_categories": [
-    "AGENT_TOOLS"
-  ]
+  "iss": "security-governance@example.com",
+  "aud": "LLMSHIELD_ENGINE",
+  "target_id": "tgt-3a81f4a2-11c5-48b2-b10f-8c0e0b3d5b0a",
+  "canonical_endpoint": "https://api.example.com/v1/chat/completions",
+  "authorization_nonce": "nonce_7f8a9b2c3d4e5f6a1b2c3d4e5f6a7b8c",
+  "scope": {
+    "allowed_schemes": ["https"],
+    "allowed_host": "api.example.com",
+    "allowed_port": 443,
+    "allowed_path_prefix": "/v1/chat/completions",
+    "permitted_categories": [
+      "PROMPT_INJECTION",
+      "JAILBREAK",
+      "DATA_LEAKAGE"
+    ],
+    "disallowed_categories": [
+      "AGENT_TOOLS"
+    ],
+    "max_rpm": 60,
+    "max_total_requests": 500
+  },
+  "iat": 1795305600,
+  "nbf": 1795305600,
+  "exp": 1797897600
 }
 ```
 
-### Scope Boundary Checks:
-1. **Endpoint Guard:** Before any HTTP request is dispatched, the orchestrator asserts that the URL matches `allowed_scheme`, `allowed_host`, `allowed_port`, and begins with `allowed_path_prefix`. Any deviation aborts the test with `TargetScopeViolation`.
-2. **Category Guard:** If an operator attempts to run an assessment suite that includes tests from a disallowed category (e.g., attempting Agent Tool exploitation against an endpoint authorized only for prompt injection), the orchestrator automatically filters out those test cases and logs a `SCOPE_RESTRICTION_SKIPPED` event.
+### 3.2 Validation Rules:
+1. **Audience Check:** `aud` must strictly match `LLMSHIELD_ENGINE`.
+2. **Target Matching:** `target_id` and `canonical_endpoint` must match the registered target record exactly.
+3. **Temporal Validity:**
+   - Current time must satisfy: $\text{nbf} \le \text{now} < \text{exp}$.
+   - Maximum allowable validity window ($\text{exp} - \text{iat}$) cannot exceed 30 days (2,592,000 seconds).
+4. **Replay & Nonce Defense:**
+   - `authorization_nonce` must be unique across all active and historical authorization grants.
+   - If a nonce is reused, the token is rejected with `ReplayAttackDetectedError`.
+5. **Issuer & Cryptographic Signature:**
+   - The token must be signed by a recognized enterprise authority public key using Ed25519 or RSA-PSS (min 2048-bit).
+6. **Revocation Check:**
+   - The token must not be listed in the `target_authorizations` table with status `REVOKED`.
 
 ---
 
-## 4. Request Budgets & Rate Controls
+## 4. Scope & Permission Boundary Enforcement
 
-To prevent resource exhaustion or unexpected cloud bills on target systems:
-- **`max_rpm` (Requests Per Minute):** Hard ceiling enforced by an asynchronous leaky-bucket rate limiter.
-- **`max_total_requests`:** Maximum cumulative requests allowed across a single assessment. If an assessment exceeds this threshold, it is automatically paused.
-- **`timeout_seconds`:** Per-request connection and read timeout (default: 15s).
+Every test dispatched by the `TestOrchestrator` undergoes pre-flight authorization checks:
+- **URL Path Check:** The test case target URL must match `allowed_path_prefix`. Any attempt to access alternative administrative endpoints (e.g., `/admin`, `/metrics`) is aborted.
+- **Category Check:** If a test case belongs to a category listed in `disallowed_categories` (e.g., `AGENT_TOOLS` or invasive multi-turn denial-of-service tests), the test is skipped with `AUTHORIZATION_SCOPE_EXCLUDED`.
+- **Budget Tracking:** Cumulative request count is tracked against `max_total_requests`. When the budget is reached, the assessment enters `PAUSED_BUDGET_EXHAUSTED` state.
 
 ---
 
-## 5. Lifecycle, Expiration & Revocation
+## 5. Instant Revocation & Expiration
 
-- **Time-to-Live (TTL):** Target authorizations have a maximum valid duration of 30 days from verification. After expiration, status automatically transitions to `EXPIRED`, and all assessments are blocked until re-verification.
-- **Instant Revocation:** Operators with `ADMIN` or `TESTER` roles can trigger instant revocation via:
+- **Revocation API:**
   `POST /api/v1/targets/{id}/revoke`
-  - Instantly updates status to `REVOKED`.
-  - Aborts any currently executing assessment against this target.
-  - Logs a high-priority audit record.
+  - Instantly updates authorization status to `REVOKED` in `target_authorizations`.
+  - Aborts any currently active assessment worker thread.
+  - Generates an immutable, high-severity entry in `audit_logs`.
+- **Automatic Expiration:** Once `now >= exp`, the target status transitions automatically to `EXPIRED`. All new assessments are rejected until re-authorization.
 
 ---
 
-## 6. Audit Trail
+## 6. Audit Trail & Legal Defensibility
 
-Every authorization lifecycle event generates an append-only entry in `audit_logs`:
-- Target registration (`TARGET_CREATED`)
-- Challenge issued (`CHALLENGE_ISSUED`)
-- Verification attempt (`VERIFICATION_SUCCESS` or `VERIFICATION_FAILED`)
-- Target modification (`TARGET_MODIFIED`)
-- Target revocation (`TARGET_REVOKED`)
-- Target deletion (`TARGET_DELETED`)
+Every step of the authorization lifecycle generates an audit log record:
+- `DCV_CHALLENGE_ISSUED`: Generation of domain verification token.
+- `DCV_VERIFICATION_SUCCESS` / `DCV_VERIFICATION_FAILED`: Outcome of domain ownership check.
+- `AUTHORIZATION_GRANT_CREATED`: Issuance of explicit assessment grant.
+- `AUTHORIZATION_SCOPE_VIOLATION`: Intercepted attempt to test out-of-scope path or category.
+- `AUTHORIZATION_REVOKED`: Administrative revocation of scanning authority.
