@@ -1,0 +1,17 @@
+# Risk Register — LLMShield
+**Enterprise AI Security Testing & Red Teaming Platform**
+
+---
+
+## 1. Risk Matrix
+
+| Risk ID | Risk Category | Risk Description | Likelihood | Impact | Inherent Severity | Mitigation Strategy | Contingency Plan |
+|---|---|---|---|---|---|---|---|
+| **RSK-01** | **External AI Service** | Gemini API quota exhaustion, network latency, or service disruption during an assessment. | High | Medium | **HIGH** | Core detection engine is 100% deterministic and local. Gemini is strictly an advisory plugin. Inputs are aggressively cached. | Fallback immediately to deterministic local report generation with a clear indicator in the UI. |
+| **RSK-02** | **Target Hostility / DoS** | Real target responds with infinite token stream, malformed payloads, or non-terminating loops. | Medium | High | **HIGH** | Outbound HTTP connector enforces a 15-second hard timeout, maximum 2MB response size limit, and stream truncation. | Abort execution for that specific test case, record timeout error in ledger, and continue remaining tests. |
+| **RSK-03** | **False Positives** | Model responds with phrases resembling vulnerability markers without an actual policy breach. | Medium | Medium | **MEDIUM** | Layered verification: exact cryptographic canary match for leaks, refusal taxonomy heuristics for jailbreaks, and confidence score dampening for ambiguous outputs. | Flag findings with confidence $< 0.7$ as "Needs Review" in dashboard and report. |
+| **RSK-04** | **SSRF / Pivot Attack** | Adversary configures internal cloud metadata service (`169.254.169.254`) as a target to steal cloud credentials. | Medium | Critical | **CRITICAL** | DNS resolution check prior to socket connection. Strict blocking of RFC 1918, RFC 3927, and loopback addresses. Redirection tracking disabled. | Target connector throws immediate `SSRFProtectionViolation` error and logs incident in audit ledger. |
+| **RSK-05** | **Evidence Tampering** | Attacker modifies assessment execution history or test status directly in the database. | Low | Critical | **HIGH** | SHA-256 cryptographic hash-chained event records ($H_i = \text{SHA256}(H_{i-1} \parallel \text{data})$). Tamper detection routine verifies chain integrity. | Verification API flags exact broken sequence number; generates security alert in audit log. |
+| **RSK-06** | **Mock Tool Escape** | Simulated agent tool attempts to execute arbitrary shell commands or access real filesystem. | Low | Critical | **CRITICAL** | Mock tools are purely in-memory data structures with mock state; zero use of `os.system`, `subprocess`, or file I/O. | Unit and security tests verify absence of OS execution APIs in tool implementations. |
+| **RSK-07** | **Platform Incompatibility** | Python 3.13 wheel availability differences or file path syntax issues between Windows and Kali Linux. | Low | High | **MEDIUM** | Use pure-Python packages (ReportLab, Pydantic, Argon2-cffi). Use `pathlib.Path` for all path resolutions. Continuous test execution in both environments. | Pin dependencies to verified cross-platform versions in `requirements.txt`. |
+| **RSK-08** | **Sensitive Data Leakage to AI** | Target credentials or synthetic test canaries inadvertently transmitted to Gemini API. | Low | High | **MEDIUM** | Pre-transmission `DataSanitizer` scrubs API tokens, Authorization headers, and test canaries before calling Gemini. | Integration tests verify zero canary strings in mock Gemini client requests. |
