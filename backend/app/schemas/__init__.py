@@ -20,6 +20,15 @@ from backend.app.schemas.target import (
     TargetAuthorizationResponse,
 )
 from backend.app.schemas.audit import AuditLogResponse
+from backend.app.schemas.assessment import (
+    AssessmentCreateRequest,
+    AssessmentResponse,
+    TestExecutionResponse,
+    FindingResponse,
+    TestCaseResponse,
+    TestSuiteResponse,
+    ConnectionValidationResponse,
+)
 
 __all__ = [
     "UserRegisterRequest",
@@ -36,4 +45,11 @@ __all__ = [
     "TargetAuthorizationCreateRequest",
     "TargetAuthorizationResponse",
     "AuditLogResponse",
+    "AssessmentCreateRequest",
+    "AssessmentResponse",
+    "TestExecutionResponse",
+    "FindingResponse",
+    "TestCaseResponse",
+    "TestSuiteResponse",
+    "ConnectionValidationResponse",
 ]

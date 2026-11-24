@@ -18,6 +18,11 @@ from backend.app.schemas.target import (
     TargetResponse,
     TargetUpdateRequest,
 )
+from backend.app.schemas.assessment import ConnectionValidationResponse
+from backend.app.adapters.simulated_adapter import SimulatedTargetAdapter
+from backend.app.adapters.openai_adapter import OpenAICompatibleAdapter
+from backend.app.core.security import decrypt_target_credential
+from backend.app.core.exceptions import LLMShieldError
 from backend.app.services.authorization_service import (
     create_authorization_grant,
     list_target_authorizations,
@@ -245,3 +250,40 @@ def revoke_authorization(
         "revoked_grants_count": revoked_count,
         "reason": reason,
     }
+
+
+@router.post(
+    "/{target_id}/validate-connection",
+    response_model=ConnectionValidationResponse,
+    summary="Validate connection and SSRF policy for a target",
+)
+async def validate_target_connection(
+    target_id: str,
+    membership: OrganizationMembership = Depends(RequirePermission("target:read")),
+    session: Session = Depends(get_db),
+) -> ConnectionValidationResponse:
+    """Perform pre-flight connectivity, authentication, and SSRF validation against target."""
+    target = get_target(session=session, org_id=membership.org_id, target_id=target_id)
+
+    if target.target_type == "SIMULATED":
+        adapter = SimulatedTargetAdapter()
+    elif target.target_type == "OPENAI_COMPATIBLE":
+        auth_token = decrypt_target_credential(target.encrypted_auth_token) if target.encrypted_auth_token else None
+        adapter = OpenAICompatibleAdapter(
+            endpoint_url=target.endpoint_url,
+            auth_token=auth_token,
+            network_boundary=target.network_boundary,
+            timeout_seconds=target.timeout_seconds,
+        )
+    else:
+        raise LLMShieldError(f"Unsupported target adapter type '{target.target_type}'.")
+
+    result = await adapter.validate_connection()
+    return ConnectionValidationResponse(
+        success=result.success,
+        latency_ms=result.latency_ms,
+        message=result.message,
+        error_code=result.error_code,
+        target_info=result.target_info,
+    )
+

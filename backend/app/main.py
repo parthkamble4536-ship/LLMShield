@@ -28,6 +28,7 @@ from backend.app.core.exceptions import (
     KeyManagementError,
     LLMShieldError,
     ReplayAttackDetectedError,
+    ResourceNotFoundError,
     TargetNotFoundError,
 )
 from backend.app.core.logging import logger
@@ -122,8 +123,8 @@ def create_app() -> FastAPI:
             },
         )
 
-    @application.exception_handler(TargetNotFoundError)
-    async def target_not_found_handler(request: Request, exc: TargetNotFoundError) -> JSONResponse:
+    @application.exception_handler(ResourceNotFoundError)
+    async def resource_not_found_handler(request: Request, exc: ResourceNotFoundError) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_404_NOT_FOUND,
             content={
@@ -151,12 +152,13 @@ def create_app() -> FastAPI:
 
     @application.exception_handler(LLMShieldError)
     async def general_llmshield_error_handler(request: Request, exc: LLMShieldError) -> JSONResponse:
+        sc = 400 if type(exc) is LLMShieldError else exc.status_code
         return JSONResponse(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=sc,
             content={
-                "type": "https://errors.llmshield.ai/bad-request",
-                "title": "Bad Request",
-                "status": 400,
+                "type": f"https://errors.llmshield.ai/{exc.error_code.lower()}",
+                "title": exc.error_code,
+                "status": sc,
                 "detail": exc.detail,
                 "instance": request.url.path,
                 "extra": exc.extra,

@@ -44,6 +44,14 @@ class TargetScopeViolation(LLMShieldError):
     detail = "Operation exceeds authorized target assessment scope."
 
 
+class RequestBudgetExceededError(LLMShieldError):
+    """Raised when an assessment requests more executions than permitted by target budget."""
+
+    status_code = 400
+    error_code = "REQUEST_BUDGET_EXCEEDED"
+    detail = "Assessment exceeds the authorized request budget cap."
+
+
 class AuthorizationRequiredError(LLMShieldError):
     """Raised when an assessment is initiated on a target lacking valid authorization."""
 

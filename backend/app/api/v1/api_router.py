@@ -7,6 +7,8 @@ from backend.app.api.v1.auth import router as auth_router
 from backend.app.api.v1.health import router as health_router
 from backend.app.api.v1.organizations import router as organizations_router
 from backend.app.api.v1.targets import router as targets_router
+from backend.app.api.v1.assessments import router as assessments_router
+from backend.app.api.v1.test_suites import router as test_suites_router
 
 api_v1_router = APIRouter()
 
@@ -16,3 +18,5 @@ api_v1_router.include_router(auth_router)
 api_v1_router.include_router(organizations_router)
 api_v1_router.include_router(targets_router)
 api_v1_router.include_router(audit_logs_router)
+api_v1_router.include_router(assessments_router)
+api_v1_router.include_router(test_suites_router)
