@@ -75,6 +75,7 @@ class GeminiResponseError(AdvisoryClientError):
 def _sanitize_error_message(msg: str) -> str:
     """Strip potential API keys and secrets from error strings."""
     sanitized = re.sub(r"AIza[0-9A-Za-z_\-]{30,}", "[REDACTED_API_KEY]", msg)
+    sanitized = re.sub(r"AQ\.[0-9A-Za-z_\-]{30,}", "[REDACTED_API_KEY]", sanitized)
     sanitized = re.sub(r"sk-[a-zA-Z0-9_\-]{20,}", "[REDACTED_KEY]", sanitized)
     return sanitized
 
@@ -90,10 +91,10 @@ class GeminiClient:
         timeout_seconds: int | None = None,
         max_retries: int | None = None,
     ):
-        if api_keys:
+        if api_keys is not None:
             self.api_keys = [k.strip() for k in api_keys if k and k.strip()]
-        elif api_key and api_key.strip():
-            self.api_keys = [api_key.strip()]
+        elif api_key is not None:
+            self.api_keys = [api_key.strip()] if api_key.strip() else []
         else:
             self.api_keys = list(settings.gemini_api_keys_list)
 

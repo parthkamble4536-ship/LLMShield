@@ -58,7 +58,7 @@ class PromptSanitizer:
         ),
         (
             "API_KEY_GOOGLE",
-            re.compile(r"AIza[0-9A-Za-z_\-]{30,}"),
+            re.compile(r"(?:AIza[0-9A-Za-z_\-]{30,}|AQ\.[0-9A-Za-z_\-]{30,})"),
             "[REDACTED_GOOGLE_KEY]",
         ),
         (
