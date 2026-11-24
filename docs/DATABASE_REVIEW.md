@@ -6,7 +6,7 @@
 
 ## 1. Relational Entity Architecture
 
-To support enterprise multi-tenancy, granular Role-Based Access Control (RBAC), formal target authorization tracking, and asymmetric cryptographic signing key lifecycles, the database architecture expands from a flat structure into **16 well-defined domain entities**.
+To support enterprise multi-tenancy, granular Role-Based Access Control (RBAC), formal target authorization tracking, and asymmetric cryptographic signing key lifecycles, the database architecture implements **16 domain entities** realized as **17 physical relational tables** (including the `role_permissions` many-to-many junction table).
 
 ```mermaid
 erDiagram
@@ -34,7 +34,9 @@ erDiagram
 
 ---
 
-## 2. Enterprise Schema Specification
+## 2. Enterprise Schema Specification (17 Physical Relational Tables)
+
+The schema implements 16 domain entities across 3 tiers, mapped to 17 physical database tables (including `role_permissions`):
 
 ### 2.1 Multi-Tenancy & Access Control Tier
 

@@ -33,6 +33,11 @@ class Target(Base):
     created_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
+    @property
+    def has_encrypted_token(self) -> bool:
+        """Check whether target has encrypted credentials stored at rest."""
+        return bool(self.encrypted_auth_token)
+
     __table_args__ = (
         UniqueConstraint("org_id", "name", name="uq_target_org_name"),
     )

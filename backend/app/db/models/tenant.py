@@ -110,3 +110,7 @@ class OrganizationMembership(Base):
     organization = relationship("Organization", back_populates="memberships")
     user = relationship("User", back_populates="memberships")
     role = relationship("Role")
+
+    @property
+    def role_name(self) -> str | None:
+        return self.role.name if self.role else None

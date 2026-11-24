@@ -98,3 +98,19 @@ class KeyManagementError(LLMShieldError):
     status_code = 500
     error_code = "KEY_MANAGEMENT_ERROR"
     detail = "Cryptographic key operation failed."
+
+
+class ResourceNotFoundError(LLMShieldError):
+    """Raised when a requested resource is not found."""
+
+    status_code = 404
+    error_code = "RESOURCE_NOT_FOUND"
+    detail = "The requested resource was not found."
+
+
+class TargetNotFoundError(ResourceNotFoundError):
+    """Raised when a specified target cannot be found in the current tenant."""
+
+    error_code = "TARGET_NOT_FOUND"
+    detail = "The specified target was not found in this organization."
+

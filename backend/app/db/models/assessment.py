@@ -193,5 +193,9 @@ class AuditLog(Base):
     details: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
 
+    @property
+    def created_at(self) -> datetime:
+        return self.timestamp
+
     # Relationships
     organization = relationship("Organization", back_populates="audit_logs")
