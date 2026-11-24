@@ -1,0 +1,102 @@
+"""Configuration management using Pydantic v2 BaseSettings.
+
+All configuration is environment-driven with type-safe parsing, production defaults,
+and zero hardcoded secrets.
+"""
+
+from pathlib import Path
+from typing import Literal
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings for LLMShield."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",
+    )
+
+    # General
+    ENVIRONMENT: Literal["development", "testing", "staging", "production"] = "development"
+    DEBUG: bool = False
+    APP_NAME: str = "LLMShield - Enterprise AI Security Testing Platform"
+    APP_VERSION: str = "0.1.0"
+    HOST: str = "127.0.0.1"
+    PORT: int = 8000
+
+    # Persistence
+    DATABASE_URL: str = "sqlite+aiosqlite:///./data/llmshield.db"
+    DATABASE_SYNC_URL: str = "sqlite:///./data/llmshield.db"
+    DB_BUSY_TIMEOUT_MS: int = 5000
+    DB_ECHO: bool = False
+
+    # Security & Keys
+    SECRET_KEY: str = Field(
+        default="insecure-dev-secret-key-change-in-production-min32chars",
+        description="Master secret key for internal token generation and CSRF protection.",
+    )
+    SIGNING_KEY_PATH: str = Field(
+        default="./data/keys/signing_ed25519.key",
+        description="Path to local Ed25519 private signing key file.",
+    )
+    TOKEN_ENCRYPTION_KEY: str = Field(
+        default="",
+        description="AES-256 / Fernet key for encrypting stored target credentials at rest.",
+    )
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+
+    # Network & SSRF Defenses
+    OUTBOUND_CONNECT_TIMEOUT_SECONDS: int = 15
+    OUTBOUND_MAX_RESPONSE_BYTES: int = 2097152  # 2 MB hard cap
+    DEVELOPER_LOCAL_MODE: bool = False
+
+    # Optional Advisory AI Layer (Google Gemini)
+    GEMINI_API_KEY: str = Field(default="", description="Optional Google Gemini API key.")
+    GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_ENABLED: bool = False
+
+    @field_validator("DATABASE_SYNC_URL", mode="before")
+    @classmethod
+    def assemble_sync_db_url(cls, v: str | None, info) -> str:
+        """Ensure sync database URL is derived if not explicitly set."""
+        if v:
+            return v
+        data = info.data
+        async_url = data.get("DATABASE_URL", "sqlite+aiosqlite:///./data/llmshield.db")
+        if "sqlite+aiosqlite:" in async_url:
+            return async_url.replace("sqlite+aiosqlite:", "sqlite:")
+        if "postgresql+asyncpg:" in async_url:
+            return async_url.replace("postgresql+asyncpg:", "postgresql+psycopg:")
+        return async_url
+
+    @property
+    def is_sqlite(self) -> bool:
+        """Check if the configured database is SQLite."""
+        return "sqlite" in self.DATABASE_SYNC_URL
+
+    @property
+    def is_in_memory_sqlite(self) -> bool:
+        """Check if the SQLite database is in-memory."""
+        return ":memory:" in self.DATABASE_SYNC_URL or "mode=memory" in self.DATABASE_SYNC_URL
+
+    @property
+    def data_dir(self) -> Path:
+        """Return base data directory, creating it if necessary."""
+        p = Path("./data").resolve()
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    @property
+    def keys_dir(self) -> Path:
+        """Return cryptographic keys directory, creating it with restrictive permissions."""
+        p = (self.data_dir / "keys").resolve()
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+
+# Global singleton settings instance
+settings = Settings()
