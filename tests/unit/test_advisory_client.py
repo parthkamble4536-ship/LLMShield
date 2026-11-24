@@ -204,3 +204,75 @@ def test_client_call_sdk_malformed_json():
                 user_prompt="test prompt",
                 response_schema=FindingAdvisoryStructuredOutput,
             )
+
+
+@pytest.mark.asyncio
+async def test_client_multi_key_round_robin_rotation(monkeypatch):
+    """Verify multiple configured API keys are rotated in round-robin fashion."""
+    keys = ["AIzaKeyOne11111111111111111111111111", "AIzaKeyTwo22222222222222222222222222", "AIzaKeyThree33333333333333333333333"]
+    client = GeminiClient(api_keys=keys, max_retries=1)
+
+    assert len(client.api_keys) == 3
+    assert client.is_configured is True
+
+    keys_used = []
+
+    def mock_call(api_key, **kwargs):
+        keys_used.append(api_key)
+        return {
+            "summary": "OK",
+            "technical_explanation": "OK",
+            "observed_evidence": "OK",
+            "potential_impact": "OK",
+            "remediation_recommendations": ["Fix"],
+            "limitations": "None",
+            "confidence_notes": "None",
+        }
+
+    monkeypatch.setattr(client, "_call_sdk", mock_call)
+
+    # 4 invocations should cycle: key1 -> key2 -> key3 -> key1
+    for _ in range(4):
+        await client.generate_structured_content(
+            system_instruction="sys",
+            user_prompt="prompt",
+            response_schema=FindingAdvisoryStructuredOutput,
+        )
+
+    assert keys_used == [keys[0], keys[1], keys[2], keys[0]]
+
+
+@pytest.mark.asyncio
+async def test_client_quota_failover_rotates_to_next_key(monkeypatch):
+    """Verify that when a key hits 429 quota exhaustion, client seamlessly fails over to next key in pool."""
+    keys = ["AIzaExhaustedKey11111111111111111111", "AIzaWorkingKey22222222222222222222222"]
+    client = GeminiClient(api_keys=keys, max_retries=1)
+
+    call_history = []
+
+    def mock_call(api_key, **kwargs):
+        call_history.append(api_key)
+        if api_key == keys[0]:
+            raise APIError(code=429, response_json={"error": {"code": 429, "message": "RESOURCE_EXHAUSTED: Rate limit"}})
+        return {
+            "summary": "Failover Successful",
+            "technical_explanation": "Second key serviced request",
+            "observed_evidence": "OK",
+            "potential_impact": "OK",
+            "remediation_recommendations": ["Fix"],
+            "limitations": "None",
+            "confidence_notes": "None",
+        }
+
+    monkeypatch.setattr(client, "_call_sdk", mock_call)
+
+    result = await client.generate_structured_content(
+        system_instruction="sys",
+        user_prompt="prompt",
+        response_schema=FindingAdvisoryStructuredOutput,
+    )
+
+    assert isinstance(result, FindingAdvisoryStructuredOutput)
+    assert result.summary == "Failover Successful"
+    assert call_history == [keys[0], keys[1]]
+

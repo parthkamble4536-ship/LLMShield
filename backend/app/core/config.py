@@ -55,12 +55,26 @@ class Settings(BaseSettings):
     DEVELOPER_LOCAL_MODE: bool = False
 
     # Optional Advisory AI Layer (Google Gemini)
-    GEMINI_API_KEY: str = Field(default="", description="Optional Google Gemini API key.")
+    GEMINI_API_KEY: str = Field(default="", description="Optional primary Google Gemini API key.")
+    GEMINI_API_KEYS: str = Field(
+        default="",
+        description="Optional comma-separated list of Google Gemini API keys for round-robin rotation and quota failover.",
+    )
     GEMINI_MODEL: str = "gemini-2.0-flash"
     GEMINI_ENABLED: bool = False
     GEMINI_TIMEOUT_SECONDS: int = 15
     GEMINI_MAX_RETRIES: int = 2
     GEMINI_ALLOW_EXTERNAL_SHARING: bool = False  # Explicit user consent required to send sanitized data to external AI API
+
+    @property
+    def gemini_api_keys_list(self) -> list[str]:
+        """Return list of configured Gemini API keys (from GEMINI_API_KEYS or fallback to GEMINI_API_KEY)."""
+        keys: list[str] = []
+        if self.GEMINI_API_KEYS and self.GEMINI_API_KEYS.strip():
+            keys = [k.strip() for k in self.GEMINI_API_KEYS.split(",") if k.strip()]
+        elif self.GEMINI_API_KEY and self.GEMINI_API_KEY.strip():
+            keys = [self.GEMINI_API_KEY.strip()]
+        return keys
 
     @field_validator("DATABASE_SYNC_URL", mode="before")
     @classmethod

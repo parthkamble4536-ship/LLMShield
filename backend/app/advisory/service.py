@@ -341,6 +341,7 @@ class AdvisoryService:
             "gemini_enabled": bool(settings.GEMINI_ENABLED),
             "credentials_configured": bool(self.client.is_configured),
             "configured_model": settings.GEMINI_MODEL,
+            "configured_keys_count": len(self.client.api_keys),
             "fallback_available": True,
             "allow_external_sharing": bool(settings.GEMINI_ALLOW_EXTERNAL_SHARING),
             "service_operational": True,

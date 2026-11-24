@@ -91,6 +91,7 @@ class AdvisoryStatusResponse(BaseModel):
     gemini_enabled: bool
     credentials_configured: bool
     configured_model: str
+    configured_keys_count: int = 0
     fallback_available: bool
     allow_external_sharing: bool
     service_operational: bool

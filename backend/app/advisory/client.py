@@ -80,24 +80,45 @@ def _sanitize_error_message(msg: str) -> str:
 
 
 class GeminiClient:
-    """Client for invoking Google Gemini models with structured response validation."""
+    """Client for invoking Google Gemini models with structured response validation and token rotation."""
 
     def __init__(
         self,
         api_key: str | None = None,
+        api_keys: list[str] | None = None,
         model_name: str | None = None,
         timeout_seconds: int | None = None,
         max_retries: int | None = None,
     ):
-        self.api_key = api_key or settings.GEMINI_API_KEY
+        if api_keys:
+            self.api_keys = [k.strip() for k in api_keys if k and k.strip()]
+        elif api_key and api_key.strip():
+            self.api_keys = [api_key.strip()]
+        else:
+            self.api_keys = list(settings.gemini_api_keys_list)
+
+        self._key_index = 0
         self.model_name = model_name or settings.GEMINI_MODEL
         self.timeout_seconds = timeout_seconds or settings.GEMINI_TIMEOUT_SECONDS
         self.max_retries = max_retries if max_retries is not None else settings.GEMINI_MAX_RETRIES
 
     @property
+    def api_key(self) -> str:
+        """Return primary or first API key for backwards compatibility."""
+        return self.api_keys[0] if self.api_keys else ""
+
+    @property
     def is_configured(self) -> bool:
-        """Return True if an API key is configured."""
-        return bool(self.api_key and self.api_key.strip())
+        """Return True if at least one API key is configured."""
+        return len(self.api_keys) > 0
+
+    def _get_next_api_key(self) -> str:
+        """Return next API key in round-robin sequence."""
+        if not self.api_keys:
+            return ""
+        key = self.api_keys[self._key_index % len(self.api_keys)]
+        self._key_index = (self._key_index + 1) % len(self.api_keys)
+        return key
 
     async def generate_structured_content(
         self,
@@ -105,13 +126,16 @@ class GeminiClient:
         user_prompt: str,
         response_schema: type[T],
     ) -> T:
-        """Execute structured content generation with bounded retries and timeout protection."""
+        """Execute structured content generation with bounded retries, token rotation, and timeout protection."""
         if not self.is_configured:
             raise GeminiAuthenticationError("Gemini API key is not configured.")
 
-        # Run with retries
+        # Determine attempt budget: either max_retries or enough to try all configured keys in pool
+        total_attempts = max(self.max_retries + 1, len(self.api_keys))
         last_error: Exception | None = None
-        for attempt in range(self.max_retries + 1):
+
+        for attempt in range(total_attempts):
+            current_key = self._get_next_api_key()
             try:
                 # Wrap synchronous SDK call in thread with asyncio.wait_for
                 raw_dict = await asyncio.wait_for(
@@ -120,6 +144,7 @@ class GeminiClient:
                         system_instruction=system_instruction,
                         user_prompt=user_prompt,
                         response_schema=response_schema,
+                        api_key=current_key,
                     ),
                     timeout=self.timeout_seconds,
                 )
@@ -129,11 +154,11 @@ class GeminiClient:
 
             except asyncio.TimeoutError as e:
                 logger.warning(
-                    f"Gemini API request timed out after {self.timeout_seconds}s (attempt {attempt + 1}/{self.max_retries + 1})."
+                    f"Gemini API request timed out after {self.timeout_seconds}s (attempt {attempt + 1}/{total_attempts})."
                 )
                 last_error = GeminiTimeoutError(f"Request timed out after {self.timeout_seconds}s.")
-                if attempt < self.max_retries:
-                    await asyncio.sleep(1.0 * (attempt + 1))
+                if attempt < total_attempts - 1:
+                    await asyncio.sleep(0.5 * (attempt + 1))
                     continue
                 raise last_error from e
 
@@ -144,18 +169,23 @@ class GeminiClient:
                 # Check for rate limit / quota
                 if e.code == 429 or "RESOURCE_EXHAUSTED" in clean_msg:
                     last_error = GeminiQuotaExceededError(f"Quota exceeded: {clean_msg}")
-                    if attempt < self.max_retries:
-                        await asyncio.sleep(2.0 * (attempt + 1))
+                    # If multiple keys are available in pool, fail over to next key immediately
+                    if attempt < total_attempts - 1:
+                        logger.info(f"Quota exceeded on current key; rotating to next key in pool ({attempt + 1}/{total_attempts})...")
+                        await asyncio.sleep(0.1)
                         continue
                     raise last_error from e
 
-                # Check for auth failure (do not retry permanent auth errors)
+                # Check for auth failure (if pool has more keys, try next key)
                 if e.code in (400, 401, 403) and any(x in clean_msg for x in ("API_KEY_INVALID", "PERMISSION_DENIED", "UNAUTHENTICATED")):
+                    if len(self.api_keys) > 1 and attempt < total_attempts - 1:
+                        logger.warning(f"Gemini API key rejected; trying next key in pool ({attempt + 1}/{total_attempts})...")
+                        continue
                     raise GeminiAuthenticationError(f"Authentication failed: {clean_msg}") from e
 
                 last_error = AdvisoryClientError(f"Gemini API call failed: {clean_msg}", status_code=502)
-                if attempt < self.max_retries:
-                    await asyncio.sleep(1.0 * (attempt + 1))
+                if attempt < total_attempts - 1:
+                    await asyncio.sleep(0.5 * (attempt + 1))
                     continue
                 raise last_error from e
 
@@ -173,9 +203,11 @@ class GeminiClient:
         system_instruction: str,
         user_prompt: str,
         response_schema: type[BaseModel],
+        api_key: str | None = None,
     ) -> dict[str, Any]:
-        """Synchronous invocation of Google GenAI SDK."""
-        client = genai.Client(api_key=self.api_key)
+        """Synchronous invocation of Google GenAI SDK with specified or primary key."""
+        effective_key = api_key or self.api_key
+        client = genai.Client(api_key=effective_key)
         config = types.GenerateContentConfig(
             system_instruction=system_instruction,
             response_mime_type="application/json",
