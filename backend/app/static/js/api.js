@@ -1,0 +1,272 @@
+/**
+ * LLMShield API Client
+ * Manages JWT tokens, tenant organization context, RFC 7807 error parsing, and API endpoints.
+ */
+
+class ApiClient {
+  constructor() {
+    this.baseUrl = window.location.origin;
+    this.token = localStorage.getItem('llmshield_token');
+    this.orgId = localStorage.getItem('llmshield_org_id');
+    this.user = JSON.parse(localStorage.getItem('llmshield_user') || 'null');
+  }
+
+  setSession(token, user, orgId) {
+    this.token = token;
+    this.user = user;
+    this.orgId = orgId;
+    localStorage.setItem('llmshield_token', token);
+    localStorage.setItem('llmshield_user', JSON.stringify(user));
+    if (orgId) {
+      localStorage.setItem('llmshield_org_id', orgId);
+    }
+  }
+
+  clearSession() {
+    this.token = null;
+    this.user = null;
+    this.orgId = null;
+    localStorage.removeItem('llmshield_token');
+    localStorage.removeItem('llmshield_user');
+    localStorage.removeItem('llmshield_org_id');
+  }
+
+  async request(endpoint, options = {}) {
+    const headers = {
+      'Accept': 'application/json',
+      ...options.headers,
+    };
+
+    if (this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    }
+
+    if (this.orgId) {
+      headers['X-Organization-ID'] = this.orgId;
+    }
+
+    if (options.body && !(options.body instanceof FormData) && typeof options.body === 'object') {
+      headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(options.body);
+    }
+
+    const url = endpoint.startsWith('http') ? endpoint : `${this.baseUrl}${endpoint}`;
+
+    try {
+      const response = await fetch(url, { ...options, headers });
+
+      if (response.status === 401) {
+        // Token expired or invalid
+        if (this.token) {
+          this.clearSession();
+          window.showToast('Session expired. Please sign in.', 'error');
+          window.dispatchEvent(new CustomEvent('auth-required'));
+        }
+        throw new Error('Authentication required');
+      }
+
+      if (!response.ok) {
+        let errDetail = `HTTP ${response.status} ${response.statusText}`;
+        try {
+          const errData = await response.json();
+          errDetail = errData.detail || errData.title || errDetail;
+        } catch (_) {}
+        throw new Error(errDetail);
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        return await response.json();
+      }
+      return await response.text();
+    } catch (err) {
+      console.error(`API Error [${endpoint}]:`, err);
+      throw err;
+    }
+  }
+
+  // Auth & Profile
+  async login(email, password) {
+    const data = await this.request('/api/v1/auth/login', {
+      method: 'POST',
+      body: { email, password },
+    });
+    this.setSession(data.access_token, data.user, data.user.default_org_id || null);
+    return data;
+  }
+
+  async getMe() {
+    return await this.request('/api/v1/auth/me');
+  }
+
+  async getOrganizations() {
+    return await this.request('/api/v1/organizations/');
+  }
+
+  // Dashboard
+  async getDashboardSummary() {
+    return await this.request('/api/v1/dashboard/summary');
+  }
+
+  // Targets
+  async listTargets() {
+    return await this.request('/api/v1/targets/');
+  }
+
+  async getTarget(targetId) {
+    return await this.request(`/api/v1/targets/${targetId}`);
+  }
+
+  async createTarget(targetData) {
+    return await this.request('/api/v1/targets/', {
+      method: 'POST',
+      body: targetData,
+    });
+  }
+
+  async authorizeTarget(targetId, authData) {
+    return await this.request(`/api/v1/targets/${targetId}/authorize`, {
+      method: 'POST',
+      body: authData,
+    });
+  }
+
+  async revokeTargetAuth(targetId, authorizationId, reason) {
+    return await this.request(`/api/v1/targets/${targetId}/authorizations/${authorizationId}/revoke`, {
+      method: 'POST',
+      body: { reason },
+    });
+  }
+
+  // Assessments
+  async listAssessments() {
+    return await this.request('/api/v1/assessments/');
+  }
+
+  async getAssessment(id) {
+    return await this.request(`/api/v1/assessments/${id}`);
+  }
+
+  async createAssessment(payload) {
+    return await this.request('/api/v1/assessments/', {
+      method: 'POST',
+      body: payload,
+    });
+  }
+
+  async startAssessment(id) {
+    return await this.request(`/api/v1/assessments/${id}/start`, {
+      method: 'POST',
+    });
+  }
+
+  async cancelAssessment(id) {
+    return await this.request(`/api/v1/assessments/${id}/cancel`, {
+      method: 'POST',
+    });
+  }
+
+  async listFindings(assessmentId) {
+    return await this.request(`/api/v1/assessments/${assessmentId}/findings`);
+  }
+
+  async getFinding(findingId) {
+    return await this.request(`/api/v1/assessments/findings/${findingId}`);
+  }
+
+  async getAssessmentExecutions(assessmentId) {
+    return await this.request(`/api/v1/assessments/${assessmentId}/executions`);
+  }
+
+  // Test Suites
+  async listTestSuites() {
+    return await this.request('/api/v1/test-suites/');
+  }
+
+  // Forensics
+  async getForensicTraces(assessmentId) {
+    return await this.request(`/api/v1/forensics/assessments/${assessmentId}/traces`);
+  }
+
+  async verifyLedgerIntegrity(assessmentId) {
+    return await this.request(`/api/v1/forensics/assessments/${assessmentId}/verify`, {
+      method: 'POST',
+    });
+  }
+
+  // Replay & Regression
+  async listReplays(assessmentId) {
+    return await this.request(`/api/v1/replay/sessions?assessment_id=${assessmentId}`);
+  }
+
+  async listRegressions() {
+    return await this.request('/api/v1/regression/campaigns');
+  }
+
+  async runRegression(payload) {
+    return await this.request('/api/v1/regression/run', {
+      method: 'POST',
+      body: payload,
+    });
+  }
+
+  // Advisory (Gemini)
+  async getAdvisoryStatus() {
+    return await this.request('/api/v1/advisory/status');
+  }
+
+  async generateFindingAdvisory(findingId, userConsent = true, forceRegenerate = false) {
+    return await this.request(`/api/v1/advisory/findings/${findingId}`, {
+      method: 'POST',
+      body: { user_consent: userConsent, force_regenerate: forceRegenerate },
+    });
+  }
+
+  async generateExecutiveSummary(assessmentId, userConsent = true, forceRegenerate = false) {
+    return await this.request(`/api/v1/advisory/assessments/${assessmentId}/summary`, {
+      method: 'POST',
+      body: { user_consent: userConsent, force_regenerate: forceRegenerate },
+    });
+  }
+
+  // Reports
+  getReportHtmlUrl(assessmentId, download = false) {
+    return `${this.baseUrl}/api/v1/assessments/${assessmentId}/report/html${download ? '?download=true' : ''}`;
+  }
+
+  getReportPdfUrl(assessmentId) {
+    return `${this.baseUrl}/api/v1/assessments/${assessmentId}/report/pdf`;
+  }
+
+  getReportJsonUrl(assessmentId, download = true) {
+    return `${this.baseUrl}/api/v1/assessments/${assessmentId}/report/json${download ? '?download=true' : ''}`;
+  }
+
+  getReportCsvUrl(assessmentId) {
+    return `${this.baseUrl}/api/v1/assessments/${assessmentId}/report/csv`;
+  }
+}
+
+window.api = new ApiClient();
+
+// Toast Notifications
+window.showToast = function(message, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.innerHTML = `
+    <span class="toast-icon">
+      ${type === 'error' ? '⚠️' : type === 'success' ? '✅' : 'ℹ️'}
+    </span>
+    <span>${message}</span>
+  `;
+
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(10px)';
+    setTimeout(() => toast.remove(), 200);
+  }, 4000);
+};

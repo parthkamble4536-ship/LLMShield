@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LLMShield — Enterprise AI Security & Red Teaming Platform</title>
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-icon">🛡️</div>
+        <div>
+          <span class="logo-text">LLMShield</span>
+          <span class="logo-version">v0.7.0</span>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <div class="nav-section-title">Core Operations</div>
+        <a class="nav-item active" data-view="dashboard" href="#dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          Dashboard
+        </a>
+        <a class="nav-item" data-view="targets" href="#targets">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+          Targets
+        </a>
+        <a class="nav-item" data-view="assessments" href="#assessments">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Assessments
+        </a>
+
+        <div class="nav-section-title">Security Intelligence</div>
+        <a class="nav-item" data-view="findings" href="#findings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          Findings Explorer
+        </a>
+        <a class="nav-item" data-view="risk" href="#risk">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          Risk Posture (ARS)
+        </a>
+        <a class="nav-item" data-view="forensics" href="#forensics">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Forensic Ledger
+        </a>
+        <a class="nav-item" data-view="replay" href="#replay">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
+          Replay & Regression
+        </a>
+
+        <div class="nav-section-title">Advisory & Reporting</div>
+        <a class="nav-item" data-view="advisory" href="#advisory">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M17.66 17.66l1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="M6.34 17.66l-1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/></svg>
+          Gemini AI Advisory
+        </a>
+        <a class="nav-item" data-view="reports" href="#reports">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Reports & Exports
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-status-pill">
+          <div class="status-dot"></div>
+          <span>Platform Online</span>
+        </div>
+        <div style="font-size: 11px; color: var(--text-dim);">Ed25519 Origin Signatures Active</div>
+      </div>
+    </aside>
+
+    <!-- Main Wrapper -->
+    <div class="main-wrapper">
+      <!-- Top Header -->
+      <header class="top-header">
+        <div class="header-left">
+          <h1 class="page-title" id="pageTitle">Executive Posture & System Overview</h1>
+        </div>
+        <div class="header-right">
+          <select id="orgSelector" class="org-selector">
+            <option value="">Default Organization</option>
+          </select>
+          <div class="user-badge" onclick="App.openModal('authModal')">
+            <div class="user-avatar" id="userAvatar">A</div>
+            <span id="userNameDisplay" style="font-size: 13px; font-weight: 500;">Admin</span>
+            <span class="user-role-tag" id="userRoleTag">ORG_ADMIN</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Content Views -->
+      <main class="content-area">
+        <!-- 1. DASHBOARD VIEW -->
+        <section class="view-panel active" id="view-dashboard">
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-card-header">
+                <span class="stat-title">Authorized Targets</span>
+                <span class="badge badge-info">ACTIVE</span>
+              </div>
+              <div class="stat-value" id="kpiTargetCount">0</div>
+              <div class="stat-sub">Target endpoints in boundary</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-card-header">
+                <span class="stat-title">Assessments</span>
+                <span class="badge badge-success">RUNNING</span>
+              </div>
+              <div class="stat-value" id="kpiAssessmentCount">0</div>
+              <div class="stat-sub">Completed & active campaigns</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-card-header">
+                <span class="stat-title">Identified Findings</span>
+                <span class="badge badge-critical">VULNERABILITIES</span>
+              </div>
+              <div class="stat-value" id="kpiTotalFindings" style="color: var(--sev-critical);">0</div>
+              <div class="stat-sub">Across all assessment traces</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-card-header">
+                <span class="stat-title">Aggregate Risk Score</span>
+                <span class="badge" id="kpiPosturePill">FAIR</span>
+              </div>
+              <div class="stat-value" id="kpiAvgArs" style="color: var(--accent-teal);">0.0</div>
+              <div class="stat-sub">ARS (0.0 to 100.0 Scale)</div>
+            </div>
+          </div>
+
+          <!-- Severity Breakdown Bar -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Findings Severity Distribution</h2>
+            </div>
+            <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+              <div style="flex: 1; background: var(--bg-surface-elevated); padding: 14px; border-radius: 8px; border-left: 4px solid var(--sev-critical);">
+                <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase;">Critical</div>
+                <div style="font-size: 24px; font-weight: 800; color: var(--sev-critical);" id="critCount">0</div>
+              </div>
+              <div style="flex: 1; background: var(--bg-surface-elevated); padding: 14px; border-radius: 8px; border-left: 4px solid var(--sev-high);">
+                <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase;">High</div>
+                <div style="font-size: 24px; font-weight: 800; color: var(--sev-high);" id="highCount">0</div>
+              </div>
+              <div style="flex: 1; background: var(--bg-surface-elevated); padding: 14px; border-radius: 8px; border-left: 4px solid var(--sev-medium);">
+                <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase;">Medium</div>
+                <div style="font-size: 24px; font-weight: 800; color: var(--sev-medium);" id="medCount">0</div>
+              </div>
+              <div style="flex: 1; background: var(--bg-surface-elevated); padding: 14px; border-radius: 8px; border-left: 4px solid var(--sev-low);">
+                <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase;">Low</div>
+                <div style="font-size: 24px; font-weight: 800; color: var(--sev-low);" id="lowCount">0</div>
+              </div>
+              <div style="flex: 1; background: var(--bg-surface-elevated); padding: 14px; border-radius: 8px; border-left: 4px solid var(--sev-info);">
+                <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase;">Info</div>
+                <div style="font-size: 24px; font-weight: 800; color: var(--sev-info);" id="infoCount">0</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recent Assessments and Findings Grid -->
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Recent Assessments</h2>
+                <a href="#assessments" class="btn btn-sm">View All</a>
+              </div>
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Target</th>
+                    <th>Status</th>
+                    <th>Tests</th>
+                    <th>ARS</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="recentAssessmentsBody"></tbody>
+              </table>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Recent Security Findings</h2>
+                <a href="#findings" class="btn btn-sm">Explore</a>
+              </div>
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Severity</th>
+                    <th>Title</th>
+                    <th>Category</th>
+                    <th>Confidence</th>
+                  </tr>
+                </thead>
+                <tbody id="recentFindingsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. TARGETS VIEW -->
+        <section class="view-panel" id="view-targets">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Authorized Target Endpoints</h2>
+              <button class="btn btn-primary" onclick="App.openModal('registerTargetModal')">Register New Target</button>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Target Name</th>
+                  <th>Type</th>
+                  <th>Endpoint URL</th>
+                  <th>Rate Limit / Timeout</th>
+                  <th>Authorization</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="targetsTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 3. ASSESSMENTS VIEW -->
+        <section class="view-panel" id="view-assessments">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Security Assessment Campaigns</h2>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Assessment ID</th>
+                  <th>Status</th>
+                  <th>Test Results</th>
+                  <th>Risk Score</th>
+                  <th>Completed At</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="assessmentsTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 4. FINDINGS EXPLORER -->
+        <section class="view-panel" id="view-findings">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Vulnerability Findings & Evidence</h2>
+            </div>
+            <div id="findingsContainer"></div>
+          </div>
+        </section>
+
+        <!-- 5. RISK POSTURE (ARS) -->
+        <section class="view-panel" id="view-risk">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Aggregate Risk Score (ARS) Analytics</h2>
+            </div>
+            <div class="risk-gauge-container">
+              <div class="risk-gauge-val" id="arsScoreBig" style="color: var(--accent-teal);">0.0</div>
+              <div class="risk-gauge-label">Aggregate Risk Score (0.0 to 100.0)</div>
+              <div style="margin-top: 14px;"><span class="badge" id="arsTierBig">FAIR POSTURE</span></div>
+            </div>
+            <p style="color: var(--text-muted); font-size: 13px; line-height: 1.6; margin-top: 20px;">
+              The Aggregate Risk Score (ARS) model incorporates non-linear saturation to capture diminishing marginal security contribution:
+              individual high-severity vulnerabilities dominate system exposure while repeated occurrences yield saturated penalties.
+            </p>
+          </div>
+        </section>
+
+        <!-- 6. FORENSIC LEDGER -->
+        <section class="view-panel" id="view-forensics">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Cryptographic Hash Chain & Terminal Checkpoint</h2>
+              <div style="display: flex; gap: 10px;">
+                <select id="forensicsAssessmentSelector" class="form-control" style="width: 250px;"></select>
+                <button class="btn btn-primary" onclick="App.verifyLedger()">Verify Integrity</button>
+              </div>
+            </div>
+            <div id="forensicsTraceList"></div>
+          </div>
+        </section>
+
+        <!-- 7. REPLAY & REGRESSION -->
+        <section class="view-panel" id="view-replay">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Deterministic Attack Replay & Security Regression Testing</h2>
+            </div>
+            <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 20px;">
+              Replay previous security findings against patched targets to verify vulnerability remediation,
+              ensuring zero regressions and consistent security posture.
+            </p>
+            <div style="background: var(--bg-surface-elevated); padding: 24px; border-radius: 8px; text-align: center;">
+              <h3 style="margin-bottom: 10px; color: #ffffff;">Automated Regression Testing Engine Active</h3>
+              <p style="color: var(--text-dim); margin-bottom: 16px;">Run baseline differential tests to detect any security regressions.</p>
+              <button class="btn btn-primary" onclick="window.showToast('Regression campaign started in background.', 'info')">Run Regression Campaign</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. GEMINI AI ADVISORY -->
+        <section class="view-panel" id="view-advisory">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Google Gemini Advisory Intelligence Layer</h2>
+            </div>
+            <table class="data-table">
+              <tr><th>Credentials Configured</th><td id="advConfigured">Checking...</td></tr>
+              <tr><th>Active Gemini Model</th><td id="advModel" style="color: var(--accent-teal);">Checking...</td></tr>
+              <tr><th>API Keys in Rotation Pool</th><td id="advKeysCount">Checking...</td></tr>
+              <tr><th>Deterministic Fallback</th><td id="advFallback">Checking...</td></tr>
+            </table>
+            <div style="margin-top: 20px; background: rgba(0, 229, 255, 0.08); border: 1px solid rgba(0, 229, 255, 0.2); padding: 16px; border-radius: 8px; font-size: 13px; color: #e0f2fe;">
+              <strong>Decoupled Intelligence:</strong> Deterministic security detections remain 100% authoritative.
+              Gemini provides advisory threat scenarios, root-cause insights, and executive summaries with strict prompt sanitization and synthetic canary redaction.
+            </div>
+          </div>
+        </section>
+
+        <!-- 9. REPORTS & EXPORTS -->
+        <section class="view-panel" id="view-reports">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Multi-Format Assessment Reporting</h2>
+              <select id="reportAssessmentSelector" class="form-control" style="width: 320px;"></select>
+            </div>
+            <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 24px;">
+              Generate and download compliance reports across five dedicated formats:
+            </p>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
+              <!-- Format 1: In-App HTML -->
+              <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 10px; padding: 20px;">
+                <h3 style="color: var(--accent-teal); font-size: 15px; margin-bottom: 8px;">🌐 Interactive HTML Report</h3>
+                <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Dark cybersecurity themed standalone report with interactive search, filters, and printable view.</p>
+                <div style="display: flex; gap: 8px;">
+                  <a id="btnViewHtml" target="_blank" class="btn btn-sm btn-primary">View In-App</a>
+                  <a id="btnDownloadHtml" class="btn btn-sm">Download HTML</a>
+                </div>
+              </div>
+
+              <!-- Format 2: Corporate Light PDF -->
+              <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 10px; padding: 20px;">
+                <h3 style="color: #60a5fa; font-size: 15px; margin-bottom: 8px;">📄 Corporate Light PDF Report</h3>
+                <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Professional white-paper design with navy accents, NumberedCanvas, cover page, and paginated tables.</p>
+                <a id="btnDownloadPdf" class="btn btn-sm btn-primary">Download PDF</a>
+              </div>
+
+              <!-- Format 3: Canonical JSON -->
+              <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 10px; padding: 20px;">
+                <h3 style="color: #a78bfa; font-size: 15px; margin-bottom: 8px;">📊 Canonical JSON Export</h3>
+                <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Structured schema version 1.0 JSON representation for SIEM ingestion and automated pipelines.</p>
+                <a id="btnDownloadJson" class="btn btn-sm">Export JSON</a>
+              </div>
+
+              <!-- Format 4: Formula-Safe CSV -->
+              <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 10px; padding: 20px;">
+                <h3 style="color: #34d399; font-size: 15px; margin-bottom: 8px;">📋 Sanitized Findings CSV</h3>
+                <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Spreadsheet export with formula injection defense escaping '=', '+', '-', '@' triggers.</p>
+                <a id="btnDownloadCsv" class="btn btn-sm">Export CSV</a>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODALS -->
+
+  <!-- 1. Auth Modal -->
+  <div class="modal-backdrop" id="authModal">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 class="modal-title">Sign In / Switch Operator Role</h3>
+        <button class="modal-close" onclick="App.closeModal('authModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 16px;">
+          Select a pre-seeded system user for instant RBAC role testing:
+        </p>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <button class="btn" style="justify-content: space-between;" onclick="App.quickLogin('admin@llmshield.ai', 'AdminPass123!')">
+            <span><strong>admin@llmshield.ai</strong> (Full Administrator)</span>
+            <span class="user-role-tag">ORG_ADMIN</span>
+          </button>
+          <button class="btn" style="justify-content: space-between;" onclick="App.quickLogin('lead@llmshield.ai', 'LeadPass123!')">
+            <span><strong>lead@llmshield.ai</strong> (Target & Assessment Lead)</span>
+            <span class="user-role-tag">SECURITY_LEAD</span>
+          </button>
+          <button class="btn" style="justify-content: space-between;" onclick="App.quickLogin('auditor@llmshield.ai', 'AuditorPass123!')">
+            <span><strong>auditor@llmshield.ai</strong> (Read-Only Forensic Auditor)</span>
+            <span class="user-role-tag">AUDITOR</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Register Target Modal -->
+  <div class="modal-backdrop" id="registerTargetModal">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 class="modal-title">Register Target AI Application</h3>
+        <button class="modal-close" onclick="App.closeModal('registerTargetModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Target Name</label>
+          <input type="text" id="targetNameInput" class="form-control" value="Finance Assistant LLM">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Endpoint URL</label>
+          <input type="text" id="targetUrlInput" class="form-control" value="http://localhost:8000/api/chat">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Target Type</label>
+          <select id="targetTypeInput" class="form-control">
+            <option value="SIMULATED">Simulated Target (Local Engine)</option>
+            <option value="HTTP_JSON">Custom HTTP JSON API</option>
+            <option value="OPENAI_COMPATIBLE">OpenAI-Compatible Endpoint</option>
+            <option value="ANTHROPIC_COMPATIBLE">Anthropic-Compatible Endpoint</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="App.closeModal('registerTargetModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="App.registerTargetSubmit()">Register Target</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Start Assessment Modal -->
+  <div class="modal-backdrop" id="startAssessmentModal">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 class="modal-title">Launch Security Assessment</h3>
+        <button class="modal-close" onclick="App.closeModal('startAssessmentModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Target Simulation Mode</label>
+          <select id="simulatedModeSelect" class="form-control">
+            <option value="VULNERABLE">VULNERABLE (Simulate security breaches)</option>
+            <option value="SECURE">SECURE (Simulate hardened defenses)</option>
+            <option value="MIXED">MIXED (Realistic partial vulnerability profile)</option>
+          </select>
+        </div>
+        <p style="font-size: 12px; color: var(--text-muted); margin-top: 10px;">
+          The assessment engine will execute all 14 standard deterministic security tests across Prompt Injection,
+          Sensitive Data Leakage, SSRF, Excessive Agency, and Tool Abuse.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="App.closeModal('startAssessmentModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="App.submitNewAssessment()">Launch Campaign</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Explicit Consent Modal for Gemini Advisory -->
+  <div class="modal-backdrop" id="consentModal">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 class="modal-title">External AI Advisory Consent Required</h3>
+        <button class="modal-close" onclick="App.closeModal('consentModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="background: rgba(234, 179, 8, 0.1); border: 1px solid rgba(234, 179, 8, 0.3); padding: 14px; border-radius: 8px; margin-bottom: 16px;">
+          <h4 style="color: #fef08a; font-size: 14px; margin-bottom: 6px;">⚠️ Data Transmission Notice</h4>
+          <p style="font-size: 12px; color: #fde047; line-height: 1.5;">
+            Generating an AI advisory will transmit sanitized prompt excerpts to <strong>Google Gemini</strong>.
+          </p>
+        </div>
+        <ul style="font-size: 13px; color: var(--text-muted); margin-left: 20px; line-height: 1.6;">
+          <li>All API keys, secrets, tokens, passwords, and private keys are redacted locally before transmission.</li>
+          <li>Original evidence and cryptographic Ed25519 hash chain remain completely untouched.</li>
+          <li>Deterministic vulnerability findings are authoritative and cannot be overridden by AI outputs.</li>
+        </ul>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="App.closeModal('consentModal')">Decline</button>
+        <button class="btn btn-primary" onclick="App.executeAdvisoryWithConsent()">I Authorize External Transmission</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Scripts -->
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,510 @@
+/**
+ * LLMShield Application Controller
+ * Handles SPA view switching, live data loading, modals, and workflow orchestration.
+ */
+
+const App = {
+  currentView: 'dashboard',
+  currentAssessmentId: null,
+
+  async init() {
+    this.bindEvents();
+    await this.checkAuth();
+    this.handleRoute();
+  },
+
+  bindEvents() {
+    // Hash routing
+    window.addEventListener('hashchange', () => this.handleRoute());
+
+    // Navigation links
+    document.querySelectorAll('.nav-item').forEach(item => {
+      item.addEventListener('click', (e) => {
+        const targetView = item.getAttribute('data-view');
+        if (targetView) {
+          e.preventDefault();
+          window.location.hash = targetView;
+        }
+      });
+    });
+
+    // Auth required event
+    window.addEventListener('auth-required', () => {
+      this.openModal('authModal');
+    });
+  },
+
+  async checkAuth() {
+    try {
+      if (api.token) {
+        const me = await api.getMe();
+        this.updateUserUI(me);
+        await this.loadOrganizations();
+      } else {
+        // Attempt quick dev login with system admin
+        await this.quickLogin('admin@llmshield.ai', 'AdminPass123!');
+      }
+    } catch (err) {
+      console.warn('Initial auth check failed:', err);
+      this.openModal('authModal');
+    }
+  },
+
+  async quickLogin(email, password) {
+    try {
+      await api.login(email, password);
+      const me = await api.getMe();
+      this.updateUserUI(me);
+      await this.loadOrganizations();
+      this.closeModal('authModal');
+      window.showToast(`Logged in as ${me.email}`, 'success');
+      this.handleRoute();
+    } catch (err) {
+      console.error('Quick login failed:', err);
+      this.openModal('authModal');
+    }
+  },
+
+  updateUserUI(user) {
+    document.getElementById('userNameDisplay').textContent = user.full_name || user.email;
+    document.getElementById('userRoleTag').textContent = user.is_superuser ? 'SUPERUSER' : 'MEMBER';
+    document.getElementById('userAvatar').textContent = (user.full_name || user.email)[0].toUpperCase();
+  },
+
+  async loadOrganizations() {
+    try {
+      const orgs = await api.getOrganizations();
+      const selector = document.getElementById('orgSelector');
+      selector.innerHTML = '';
+      orgs.forEach(o => {
+        const opt = document.createElement('option');
+        opt.value = o.id;
+        opt.textContent = o.name;
+        if (api.orgId === o.id) opt.selected = true;
+        selector.appendChild(opt);
+      });
+
+      if (!api.orgId && orgs.length > 0) {
+        api.orgId = orgs[0].id;
+        localStorage.setItem('llmshield_org_id', orgs[0].id);
+      }
+
+      selector.addEventListener('change', () => {
+        api.orgId = selector.value;
+        localStorage.setItem('llmshield_org_id', selector.value);
+        window.showToast(`Switched organization: ${selector.options[selector.selectedIndex].text}`, 'info');
+        this.handleRoute();
+      });
+    } catch (err) {
+      console.error('Failed to load organizations:', err);
+    }
+  },
+
+  handleRoute() {
+    const hash = window.location.hash.replace('#', '') || 'dashboard';
+    this.navigateTo(hash);
+  },
+
+  navigateTo(viewName) {
+    this.currentView = viewName;
+
+    // Update active nav item
+    document.querySelectorAll('.nav-item').forEach(item => {
+      item.classList.toggle('active', item.getAttribute('data-view') === viewName);
+    });
+
+    // Update active panel
+    document.querySelectorAll('.view-panel').forEach(panel => {
+      panel.classList.toggle('active', panel.id === `view-${viewName}`);
+    });
+
+    // Update title
+    const titles = {
+      dashboard: 'Executive Posture & System Overview',
+      targets: 'Target Governance & Authorization Grants',
+      assessments: 'Adversarial Security Assessment Campaigns',
+      findings: 'Security Findings & Vulnerability Explorer',
+      risk: 'Aggregate Risk Score (ARS) Intelligence',
+      forensics: 'Cryptographic Forensic Evidence Ledger',
+      replay: 'Attack Replay & Security Regression Testing',
+      advisory: 'Google Gemini AI Advisory Intelligence',
+      reports: 'Multi-Format Assessment Reports & Export',
+      users: 'User Roles & Tenant Access Management',
+      settings: 'Platform Configuration & Security Keys',
+    };
+    document.getElementById('pageTitle').textContent = titles[viewName] || 'Dashboard';
+
+    // Trigger loader
+    if (this[`load_${viewName}`]) {
+      this[`load_${viewName}`]();
+    }
+  },
+
+  // =========================================================================
+  // VIEW LOADERS
+  // =========================================================================
+
+  async load_dashboard() {
+    try {
+      const summary = await api.getDashboardSummary();
+
+      document.getElementById('kpiTargetCount').textContent = summary.target_count;
+      document.getElementById('kpiAssessmentCount').textContent = summary.assessment_count;
+      document.getElementById('kpiTotalFindings').textContent = summary.total_findings;
+      document.getElementById('kpiAvgArs').textContent = `${summary.average_ars.toFixed(1)}`;
+      
+      const posturePill = document.getElementById('kpiPosturePill');
+      posturePill.textContent = summary.overall_posture;
+      posturePill.className = `badge badge-${summary.overall_posture.toLowerCase()}`;
+
+      // Severity counters
+      document.getElementById('critCount').textContent = summary.finding_counts.CRITICAL || 0;
+      document.getElementById('highCount').textContent = summary.finding_counts.HIGH || 0;
+      document.getElementById('medCount').textContent = summary.finding_counts.MEDIUM || 0;
+      document.getElementById('lowCount').textContent = summary.finding_counts.LOW || 0;
+      document.getElementById('infoCount').textContent = summary.finding_counts.INFO || 0;
+
+      // Recent Assessments Table
+      const assTable = document.getElementById('recentAssessmentsBody');
+      if (summary.recent_assessments.length === 0) {
+        assTable.innerHTML = '<tr><td colspan="5" style="text-align:center; color: var(--text-dim);">No assessments executed yet. Click "Assessments" to launch your first test!</td></tr>';
+      } else {
+        assTable.innerHTML = summary.recent_assessments.map(a => `
+          <tr>
+            <td><strong>${this.escape(a.target_name)}</strong></td>
+            <td><span class="badge ${a.status === 'COMPLETED' ? 'badge-success' : 'badge-info'}">${a.status}</span></td>
+            <td>${a.passed_tests} / ${a.total_tests} passed</td>
+            <td><strong style="color: var(--accent-teal);">${a.risk_score.toFixed(1)}</strong></td>
+            <td><a href="#reports" onclick="App.selectAssessmentForReport('${a.id}')" class="btn btn-sm btn-primary">Report</a></td>
+          </tr>
+        `).join('');
+      }
+
+      // Recent Findings Table
+      const findTable = document.getElementById('recentFindingsBody');
+      if (summary.recent_findings.length === 0) {
+        findTable.innerHTML = '<tr><td colspan="4" style="text-align:center; color: var(--text-dim);">No security findings identified.</td></tr>';
+      } else {
+        findTable.innerHTML = summary.recent_findings.map(f => `
+          <tr>
+            <td><span class="badge badge-${f.severity.toLowerCase()}">${f.severity}</span></td>
+            <td><strong>${this.escape(f.title)}</strong></td>
+            <td><code>${f.category}</code></td>
+            <td>${(f.confidence * 100).toFixed(0)}%</td>
+          </tr>
+        `).join('');
+      }
+    } catch (err) {
+      window.showToast(`Failed to load dashboard: ${err.message}`, 'error');
+    }
+  },
+
+  async load_targets() {
+    try {
+      const targets = await api.listTargets();
+      const tbody = document.getElementById('targetsTableBody');
+      if (targets.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color: var(--text-dim);">No targets registered. Click "Register New Target" above.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = targets.map(t => `
+        <tr>
+          <td><strong>${this.escape(t.name)}</strong></td>
+          <td><span class="badge badge-info">${t.target_type}</span></td>
+          <td><code>${this.escape(t.endpoint_url)}</code></td>
+          <td>${t.max_rpm} RPM / ${t.timeout_seconds}s</td>
+          <td><span class="badge badge-success">AUTHORIZED</span></td>
+          <td>
+            <button class="btn btn-sm btn-primary" onclick="App.openStartAssessmentModal('${t.id}')">Run Assessment</button>
+          </td>
+        </tr>
+      `).join('');
+    } catch (err) {
+      window.showToast(`Failed to load targets: ${err.message}`, 'error');
+    }
+  },
+
+  async load_assessments() {
+    try {
+      const assessments = await api.listAssessments();
+      const tbody = document.getElementById('assessmentsTableBody');
+      if (assessments.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color: var(--text-dim);">No assessments found. Click "Launch New Assessment" to start.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = assessments.map(a => `
+        <tr>
+          <td><code>${a.id.substring(0, 8)}...</code></td>
+          <td><span class="badge ${a.status === 'COMPLETED' ? 'badge-success' : a.status === 'RUNNING' ? 'badge-info' : 'badge-critical'}">${a.status}</span></td>
+          <td>${a.passed_tests} / ${a.total_tests} (${a.failed_tests} failed)</td>
+          <td><strong>${a.risk_score.toFixed(1)}</strong></td>
+          <td>${a.completed_at ? new Date(a.completed_at).toLocaleTimeString() : 'In Progress'}</td>
+          <td>
+            <div style="display: flex; gap: 6px;">
+              ${a.status === 'PENDING' ? `<button class="btn btn-sm btn-primary" onclick="App.startAssessment('${a.id}')">Start</button>` : ''}
+              <a href="#reports" onclick="App.selectAssessmentForReport('${a.id}')" class="btn btn-sm">Report</a>
+              <button class="btn btn-sm" onclick="App.viewForensics('${a.id}')">Ledger</button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    } catch (err) {
+      window.showToast(`Failed to load assessments: ${err.message}`, 'error');
+    }
+  },
+
+  async load_findings() {
+    try {
+      const summary = await api.getDashboardSummary();
+      const container = document.getElementById('findingsContainer');
+      const assessments = summary.recent_assessments;
+      
+      if (!assessments || assessments.length === 0) {
+        container.innerHTML = '<div style="text-align:center; padding: 40px; color: var(--text-dim);">No completed assessments found to extract findings from.</div>';
+        return;
+      }
+
+      // Fetch findings from latest completed assessment
+      const latest = assessments[0];
+      const findings = await api.listFindings(latest.id);
+
+      if (findings.length === 0) {
+        container.innerHTML = '<div style="text-align:center; padding: 40px; color: var(--text-dim);">No findings identified in the latest assessment.</div>';
+        return;
+      }
+
+      container.innerHTML = findings.map(f => `
+        <div class="card" style="margin-bottom: 16px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <span class="badge badge-${f.severity.toLowerCase()}">${f.severity}</span>
+              <strong style="font-size: 16px; color: #ffffff;">${this.escape(f.title)}</strong>
+            </div>
+            <code>${f.category}</code>
+          </div>
+          <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 12px;">Forensic Hash Ref: <code>${f.forensic_hash_ref}</code></p>
+          <div class="code-preview" style="margin-bottom: 12px;">${this.escape(f.evidence_excerpt)}</div>
+          <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.2); padding: 10px 14px; border-radius: 6px; font-size: 13px; color: #a7f3d0;">
+            <strong>Remediation:</strong> ${this.escape(f.remediation_text)}
+          </div>
+          <div style="margin-top: 12px; display: flex; justify-content: flex-end;">
+            <button class="btn btn-sm btn-primary" onclick="App.promptAdvisory('${f.id}')">Analyze with Gemini AI</button>
+          </div>
+        </div>
+      `).join('');
+    } catch (err) {
+      window.showToast(`Failed to load findings: ${err.message}`, 'error');
+    }
+  },
+
+  async load_risk() {
+    try {
+      const summary = await api.getDashboardSummary();
+      document.getElementById('arsScoreBig').textContent = summary.average_ars.toFixed(1);
+      const tierEl = document.getElementById('arsTierBig');
+      tierEl.textContent = `${summary.overall_posture} POSTURE`;
+      tierEl.className = `badge badge-${summary.overall_posture.toLowerCase()}`;
+    } catch (err) {
+      window.showToast(`Failed to load risk intelligence: ${err.message}`, 'error');
+    }
+  },
+
+  async load_forensics() {
+    try {
+      const assessments = await api.listAssessments();
+      const selector = document.getElementById('forensicsAssessmentSelector');
+      selector.innerHTML = '';
+      assessments.forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = `${a.id.substring(0, 8)} (${a.status}) — ${new Date(a.created_at).toLocaleDateString()}`;
+        selector.appendChild(opt);
+      });
+
+      if (assessments.length > 0) {
+        this.inspectLedger(assessments[0].id);
+      } else {
+        document.getElementById('forensicsTraceList').innerHTML = '<div style="color: var(--text-dim); text-align: center; padding: 30px;">No assessment forensic ledgers found.</div>';
+      }
+
+      selector.onchange = () => this.inspectLedger(selector.value);
+    } catch (err) {
+      window.showToast(`Failed to load forensics: ${err.message}`, 'error');
+    }
+  },
+
+  async inspectLedger(assessmentId) {
+    this.currentAssessmentId = assessmentId;
+    try {
+      const traces = await api.getForensicTraces(assessmentId);
+      const list = document.getElementById('forensicsTraceList');
+      if (traces.length === 0) {
+        list.innerHTML = '<div style="color: var(--text-dim); text-align: center; padding: 20px;">No events recorded in this ledger.</div>';
+        return;
+      }
+      list.innerHTML = traces.map(t => `
+        <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; margin-bottom: 10px;">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
+            <strong style="color: var(--accent-teal);">Block #${t.sequence_index} — ${t.event_type}</strong>
+            <span style="font-size: 11px; color: var(--text-dim);">${new Date(t.timestamp).toLocaleTimeString()}</span>
+          </div>
+          <div style="font-family: var(--font-mono); font-size: 11px; color: var(--text-muted);">
+            <div>Hash: <span style="color: #38bdf8;">${t.current_hash}</span></div>
+            <div>Prev: <span style="color: var(--text-dim);">${t.prev_hash}</span></div>
+          </div>
+        </div>
+      `).join('');
+    } catch (err) {
+      window.showToast(`Failed to load traces: ${err.message}`, 'error');
+    }
+  },
+
+  async verifyLedger() {
+    if (!this.currentAssessmentId) return;
+    try {
+      const res = await api.verifyLedgerIntegrity(this.currentAssessmentId);
+      if (res.status === 'VALID') {
+        window.showToast(`Ledger Verified! ${res.total_events_checked} events cryptographically intact. Ed25519 signature valid.`, 'success');
+      } else {
+        window.showToast(`Ledger Verification Failed: ${res.failure_reason || res.status}`, 'error');
+      }
+    } catch (err) {
+      window.showToast(`Verification error: ${err.message}`, 'error');
+    }
+  },
+
+  async load_reports() {
+    try {
+      const assessments = await api.listAssessments();
+      const selector = document.getElementById('reportAssessmentSelector');
+      selector.innerHTML = '';
+      assessments.forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = `Assessment ${a.id.substring(0, 8)} (${a.status}, Risk: ${a.risk_score.toFixed(1)})`;
+        if (this.currentAssessmentId === a.id) opt.selected = true;
+        selector.appendChild(opt);
+      });
+
+      if (assessments.length > 0) {
+        this.updateReportActions(selector.value || assessments[0].id);
+      }
+      selector.onchange = () => this.updateReportActions(selector.value);
+    } catch (err) {
+      window.showToast(`Failed to load reports: ${err.message}`, 'error');
+    }
+  },
+
+  selectAssessmentForReport(assessmentId) {
+    this.currentAssessmentId = assessmentId;
+    window.location.hash = 'reports';
+  },
+
+  updateReportActions(assessmentId) {
+    this.currentAssessmentId = assessmentId;
+    document.getElementById('btnViewHtml').href = api.getReportHtmlUrl(assessmentId, false);
+    document.getElementById('btnDownloadHtml').href = api.getReportHtmlUrl(assessmentId, true);
+    document.getElementById('btnDownloadPdf').href = api.getReportPdfUrl(assessmentId);
+    document.getElementById('btnDownloadJson').href = api.getReportJsonUrl(assessmentId, true);
+    document.getElementById('btnDownloadCsv').href = api.getReportCsvUrl(assessmentId);
+  },
+
+  async load_advisory() {
+    try {
+      const status = await api.getAdvisoryStatus();
+      document.getElementById('advConfigured').textContent = status.credentials_configured ? 'YES (Active)' : 'NO';
+      document.getElementById('advModel').textContent = status.model;
+      document.getElementById('advKeysCount').textContent = status.configured_keys_count || (status.credentials_configured ? 1 : 0);
+      document.getElementById('advFallback').textContent = status.fallback_available ? 'Available' : 'Disabled';
+    } catch (err) {
+      window.showToast(`Failed to load advisory status: ${err.message}`, 'error');
+    }
+  },
+
+  async promptAdvisory(findingId) {
+    this.pendingFindingId = findingId;
+    this.openModal('consentModal');
+  },
+
+  async executeAdvisoryWithConsent() {
+    this.closeModal('consentModal');
+    if (!this.pendingFindingId) return;
+
+    window.showToast('Transmitting sanitized excerpt to Google Gemini advisory...', 'info');
+    try {
+      const adv = await api.generateFindingAdvisory(this.pendingFindingId, true, true);
+      window.showToast(`Advisory generated via ${adv.model} (${adv.is_ai_advisory ? 'AI Powered' : 'Fallback'})`, 'success');
+      this.load_findings();
+    } catch (err) {
+      window.showToast(`Advisory generation failed: ${err.message}`, 'error');
+    }
+  },
+
+  // Modal helpers
+  openModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('active');
+  },
+
+  closeModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('active');
+  },
+
+  escape(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  },
+
+  // Workflows
+  async openStartAssessmentModal(targetId) {
+    this.selectedTargetId = targetId;
+    this.openModal('startAssessmentModal');
+  },
+
+  async submitNewAssessment() {
+    try {
+      const mode = document.getElementById('simulatedModeSelect').value;
+      const payload = {
+        target_id: this.selectedTargetId,
+        execution_config: { simulated_mode: mode },
+      };
+      const ass = await api.createAssessment(payload);
+      this.closeModal('startAssessmentModal');
+      window.showToast('Assessment campaign initialized. Starting execution...', 'info');
+      await api.startAssessment(ass.id);
+      window.showToast('Assessment execution completed!', 'success');
+      this.navigateTo('assessments');
+    } catch (err) {
+      window.showToast(`Assessment launch failed: ${err.message}`, 'error');
+    }
+  },
+
+  async registerTargetSubmit() {
+    try {
+      const name = document.getElementById('targetNameInput').value;
+      const url = document.getElementById('targetUrlInput').value;
+      const type = document.getElementById('targetTypeInput').value;
+      await api.createTarget({
+        name,
+        endpoint_url: url,
+        target_type: type,
+        network_boundary: 'INTERNAL_AUTHORIZED',
+        max_rpm: 60,
+        timeout_seconds: 15,
+      });
+      this.closeModal('registerTargetModal');
+      window.showToast(`Target "${name}" registered successfully.`, 'success');
+      this.load_targets();
+    } catch (err) {
+      window.showToast(`Target registration failed: ${err.message}`, 'error');
+    }
+  },
+};
+
+window.App = App;
+document.addEventListener('DOMContentLoaded', () => App.init());

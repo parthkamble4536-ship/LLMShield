@@ -9,12 +9,14 @@ Implements:
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+import os
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from backend.app.api.v1.api_router import api_v1_router
 from backend.app.api.v1.health import liveness_probe, readiness_probe
@@ -94,6 +96,19 @@ def create_app() -> FastAPI:
 
     # Mount versioned API router
     application.include_router(api_v1_router, prefix="/api/v1")
+
+    # Mount static assets and dashboard SPA
+    static_dir = os.path.join(os.path.dirname(__file__), "static")
+    if os.path.exists(static_dir):
+        application.mount("/static", StaticFiles(directory=static_dir), name="static")
+
+    @application.get("/dashboard", include_in_schema=False)
+    @application.get("/app", include_in_schema=False)
+    def serve_dashboard() -> Any:
+        index_file = os.path.join(static_dir, "index.html")
+        if os.path.exists(index_file):
+            return FileResponse(index_file)
+        return JSONResponse(status_code=404, content={"message": "Dashboard not found"})
 
     # Global Exception Handlers (RFC 7807 Problem Details)
     @application.exception_handler(ReplayAttackDetectedError)
@@ -194,11 +209,15 @@ def create_app() -> FastAPI:
         )
 
     @application.get("/", summary="Root application info")
-    def root() -> dict[str, Any]:
+    def root(request: Request) -> Any:
+        accept = request.headers.get("accept", "")
+        if "text/html" in accept and os.path.exists(os.path.join(static_dir, "index.html")):
+            return RedirectResponse(url="/dashboard")
         return {
             "app": settings.APP_NAME,
             "version": settings.APP_VERSION,
             "docs": "/docs",
+            "dashboard": "/dashboard",
             "health": "/health",
             "api_v1": "/api/v1",
         }

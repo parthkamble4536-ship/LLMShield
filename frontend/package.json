@@ -1,0 +1,18 @@
+{
+  "name": "llmshield-frontend",
+  "version": "0.7.0",
+  "description": "Enterprise dark-first cybersecurity dashboard for LLMShield AI Security Testing Platform",
+  "private": true,
+  "scripts": {
+    "start": "echo 'Frontend is directly served by FastAPI at http://localhost:8000/dashboard' && exit 0"
+  },
+  "keywords": [
+    "llmshield",
+    "ai-security",
+    "red-teaming",
+    "cybersecurity",
+    "dashboard"
+  ],
+  "author": "LLMShield Engineering Team",
+  "license": "Proprietary"
+}
