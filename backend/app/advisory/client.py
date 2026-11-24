@@ -167,13 +167,13 @@ class GeminiClient:
                 clean_msg = _sanitize_error_message(str(e))
                 logger.warning(f"Gemini APIError on attempt {attempt + 1}: {clean_msg}")
 
-                # Check for rate limit / quota
-                if e.code == 429 or "RESOURCE_EXHAUSTED" in clean_msg:
-                    last_error = GeminiQuotaExceededError(f"Quota exceeded: {clean_msg}")
-                    # If multiple keys are available in pool, fail over to next key immediately
+                # Check for rate limit / quota / transient unavailability
+                if e.code in (429, 503) or any(x in clean_msg for x in ("RESOURCE_EXHAUSTED", "UNAVAILABLE")):
+                    last_error = GeminiQuotaExceededError(f"Quota exceeded or service busy: {clean_msg}")
+                    # If multiple keys are available in pool, fail over to next key with backoff
                     if attempt < total_attempts - 1:
-                        logger.info(f"Quota exceeded on current key; rotating to next key in pool ({attempt + 1}/{total_attempts})...")
-                        await asyncio.sleep(0.1)
+                        logger.info(f"Service busy or rate limit on key; rotating to next key in pool ({attempt + 1}/{total_attempts})...")
+                        await asyncio.sleep(1.0)
                         continue
                     raise last_error from e
 

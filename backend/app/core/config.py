@@ -60,7 +60,7 @@ class Settings(BaseSettings):
         default="",
         description="Optional comma-separated list of Google Gemini API keys for round-robin rotation and quota failover.",
     )
-    GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     GEMINI_ENABLED: bool = False
     GEMINI_TIMEOUT_SECONDS: int = 15
     GEMINI_MAX_RETRIES: int = 2
