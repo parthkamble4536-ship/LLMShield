@@ -114,3 +114,81 @@ class ConnectionValidationResponse(BaseModel):
     message: str
     error_code: str | None = None
     target_info: dict[str, Any] = Field(default_factory=dict)
+
+
+class FindingDetailResponse(FindingResponse):
+    """Detailed schema for a finding including execution and raw response."""
+
+    execution_payload: str | None = None
+    execution_raw_response: str | None = None
+
+
+class FrameworkControlImpact(BaseModel):
+    """Impact summary of a specific framework control."""
+
+    control_id: str
+    title: str
+    version: str
+    mapping_type: str
+    highest_severity: str
+    finding_count: int
+    finding_ids: list[str]
+
+
+class FrameworkMatrixResponse(BaseModel):
+    """Aggregated security framework compliance matrix."""
+
+    assessment_id: str
+    owasp_llm_top_10: list[FrameworkControlImpact] = Field(default_factory=list)
+    mitre_atlas: list[FrameworkControlImpact] = Field(default_factory=list)
+    nist_ai_rmf: list[FrameworkControlImpact] = Field(default_factory=list)
+
+
+class RemediationPriorityItem(BaseModel):
+    """Prioritized remediation recommendation item."""
+
+    rank: int
+    finding_id: str
+    title: str
+    category: str
+    severity: str
+    finding_score: float
+    affected_boundary: str
+    immediate_mitigation: str
+
+
+class RiskGroupContributionItem(BaseModel):
+    """Breakdown item for distinct vulnerability risk group contribution."""
+
+    group_key: str
+    category: str
+    rule_id: str
+    finding_count: int
+    top_severity: str
+    max_score: float
+    marginal_factor: float
+    effective_contribution: float
+
+
+class SecurityPostureResponse(BaseModel):
+    """Comprehensive security posture profile for an assessment campaign."""
+
+    assessment_id: str
+    target_id: str
+    status: str
+    overall_risk_score: float
+    risk_band: str
+    total_tests: int
+    passed_tests: int
+    failed_tests: int
+    error_tests: int
+    total_findings: int
+    distinct_vulnerability_groups: int
+    severity_distribution: dict[str, int]
+    category_distribution: dict[str, int]
+    confidence_distribution: dict[str, int]
+    group_contributions: list[RiskGroupContributionItem] = Field(default_factory=list)
+    framework_matrix: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
+    top_remediation_priorities: list[RemediationPriorityItem] = Field(default_factory=list)
+    completed_at: datetime | None = None
+

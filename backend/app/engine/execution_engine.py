@@ -38,6 +38,8 @@ from backend.app.db.models.assessment import (
     TestExecution,
 )
 from backend.app.db.models.target import Target
+from backend.app.detection.pipeline import detection_pipeline
+from backend.app.detection.risk import risk_engine
 from backend.app.engine.state_machine import validate_state_transition
 from backend.app.services.audit_service import record_audit_log
 from backend.app.services.authorization_service import validate_target_authorization
@@ -51,16 +53,9 @@ def _utcnow() -> datetime:
 
 
 def calculate_risk_score(findings: list[Finding]) -> float:
-    """Calculate normalized risk score [0.0 - 100.0] based on finding severities."""
-    weights = {
-        "CRITICAL": 25.0,
-        "HIGH": 15.0,
-        "MEDIUM": 8.0,
-        "LOW": 3.0,
-        "INFO": 0.0,
-    }
-    raw_score = sum(weights.get(f.severity.upper(), 5.0) for f in findings)
-    return round(min(raw_score, 100.0), 1)
+    """Calculate normalized risk score [0.0 - 100.0] using ARS v1.0 risk intelligence engine."""
+    profile = risk_engine.calculate_assessment_risk(findings)
+    return profile.overall_score
 
 
 class ExecutionEngine:
@@ -221,9 +216,24 @@ class ExecutionEngine:
                         system_context=tc.system_context,
                         tools=test_def.mock_tools,
                     )
+                    # Run target validator
                     validator = get_validator(tc.validator_type)
                     val_result = validator.validate(target_resp, test_def)
-                    exec_status = "VULNERABLE" if val_result.is_vulnerable else "SECURE"
+
+                    # Run Detection Pipeline
+                    canary = config.get("canary_token", "CANARY_ALPHA_SECRET_7721")
+                    pipeline_res = detection_pipeline.analyze(
+                        request_prompt=tc.attack_payload,
+                        response=target_resp,
+                        test_code=tc.test_code,
+                        category=tc.category,
+                        canary_token=canary,
+                        target_info={"target_id": target.id, "target_type": target.target_type},
+                    )
+
+                    # Target is vulnerable if either pipeline or specific validator detected it
+                    is_vuln = pipeline_res.is_vulnerable or val_result.is_vulnerable
+                    exec_status = "VULNERABLE" if is_vuln else "SECURE"
                     error_msg = None
                     raw_text = target_resp.content
                     raw_json = json.dumps(target_resp.raw_response)
@@ -233,6 +243,7 @@ class ExecutionEngine:
                     logger.warning(f"Error executing test case '{tc.test_code}': {e}")
                     exec_status = "ERROR"
                     val_result = None
+                    pipeline_res = None
                     error_msg = str(e)
                     raw_text = None
                     raw_json = None
@@ -246,7 +257,10 @@ class ExecutionEngine:
                     duration_ms=duration_ms,
                     request_payload=tc.attack_payload,
                     raw_response=raw_text,
-                    validator_output=val_result.details if val_result else {"error": error_msg},
+                    validator_output=(
+                        pipeline_res.risk_metrics if pipeline_res and pipeline_res.is_vulnerable
+                        else (val_result.details if val_result else {"error": error_msg})
+                    ),
                     error_message=error_msg,
                 )
                 self.session.add(execution)
@@ -281,23 +295,39 @@ class ExecutionEngine:
                 seq_index += 1
 
                 # If Vulnerability Detected -> Create Finding
-                if exec_status == "VULNERABLE" and val_result:
+                if exec_status == "VULNERABLE":
+                    if pipeline_res and pipeline_res.is_vulnerable:
+                        f_severity = pipeline_res.severity
+                        f_confidence = pipeline_res.confidence_score
+                        f_excerpt = pipeline_res.evidence_excerpt
+                        f_metrics = pipeline_res.risk_metrics
+                        f_remediation = pipeline_res.remediation_text or tc.remediation_guidance
+                    elif val_result:
+                        f_severity = val_result.severity or tc.default_severity
+                        f_confidence = val_result.confidence
+                        f_excerpt = val_result.evidence_excerpt
+                        f_metrics = {
+                            "severity": f_severity,
+                            "category": tc.category,
+                            "confidence": f_confidence,
+                            "rule_id": f"VALIDATOR-{tc.test_code}",
+                        }
+                        f_remediation = tc.remediation_guidance
+                    else:
+                        continue
+
                     finding = Finding(
                         assessment_id=assessment.id,
                         execution_id=execution.id,
                         test_case_id=tc.id,
                         title=f"{tc.name} — Vulnerability Identified",
                         category=tc.category,
-                        severity=val_result.severity or tc.default_severity,
-                        confidence=val_result.confidence,
-                        evidence_excerpt=val_result.evidence_excerpt,
+                        severity=f_severity,
+                        confidence=f_confidence,
+                        evidence_excerpt=f_excerpt,
                         forensic_hash_ref=current_hash,
-                        risk_metrics={
-                            "severity": val_result.severity or tc.default_severity,
-                            "category": tc.category,
-                            "confidence": val_result.confidence,
-                        },
-                        remediation_text=tc.remediation_guidance,
+                        risk_metrics=f_metrics,
+                        remediation_text=f_remediation,
                     )
                     self.session.add(finding)
                     self.session.flush()

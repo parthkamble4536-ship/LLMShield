@@ -5,16 +5,22 @@ from sqlalchemy.orm import Session
 
 from backend.app.api.deps import RequirePermission, get_current_user, get_db
 from backend.app.db.models.tenant import OrganizationMembership, User
+from backend.app.detection.analytics import posture_analytics
+from backend.app.detection.frameworks.mapping import framework_mapper
 from backend.app.engine.execution_engine import ExecutionEngine, cancel_assessment
 from backend.app.schemas.assessment import (
     AssessmentCreateRequest,
     AssessmentResponse,
+    FindingDetailResponse,
     FindingResponse,
+    FrameworkMatrixResponse,
+    SecurityPostureResponse,
     TestExecutionResponse,
 )
 from backend.app.services.assessment_service import (
     create_assessment,
     get_assessment,
+    get_finding,
     list_assessments,
     list_executions,
     list_findings,
@@ -140,3 +146,63 @@ def get_assessment_findings(
     """Retrieve all security vulnerability findings identified by deterministic validators."""
     findings = list_findings(session=session, org_id=membership.org_id, assessment_id=assessment_id)
     return [FindingResponse.model_validate(f) for f in findings]
+
+
+@router.get(
+    "/{assessment_id}/security-posture",
+    response_model=SecurityPostureResponse,
+    summary="Get comprehensive security posture profile and framework impact",
+)
+def get_assessment_security_posture(
+    assessment_id: str,
+    membership: OrganizationMembership = Depends(RequirePermission("assessment:read")),
+    session: Session = Depends(get_db),
+) -> SecurityPostureResponse:
+    """Retrieve aggregate security posture profile, ARS v1.0 risk band, and framework matrix."""
+    assessment = get_assessment(session=session, org_id=membership.org_id, assessment_id=assessment_id)
+    findings = list_findings(session=session, org_id=membership.org_id, assessment_id=assessment_id)
+    executions = list_executions(session=session, org_id=membership.org_id, assessment_id=assessment_id)
+    posture_data = posture_analytics.generate_posture_summary(assessment, findings, executions)
+    return SecurityPostureResponse.model_validate(posture_data)
+
+
+@router.get(
+    "/{assessment_id}/findings/{finding_id}",
+    response_model=FindingDetailResponse,
+    summary="Get single finding details with execution payload",
+)
+def get_single_finding(
+    assessment_id: str,
+    finding_id: str,
+    membership: OrganizationMembership = Depends(RequirePermission("assessment:read")),
+    session: Session = Depends(get_db),
+) -> FindingDetailResponse:
+    """Retrieve detailed vulnerability finding asserting tenant ownership."""
+    finding = get_finding(session=session, org_id=membership.org_id, assessment_id=assessment_id, finding_id=finding_id)
+    resp = FindingDetailResponse.model_validate(finding)
+    if finding.execution:
+        resp.execution_payload = finding.execution.request_payload
+        resp.execution_raw_response = finding.execution.raw_response
+    return resp
+
+
+@router.get(
+    "/{assessment_id}/framework-mappings",
+    response_model=FrameworkMatrixResponse,
+    summary="Get security framework mappings (OWASP, ATLAS, NIST) for assessment",
+)
+def get_assessment_framework_matrix(
+    assessment_id: str,
+    membership: OrganizationMembership = Depends(RequirePermission("assessment:read")),
+    session: Session = Depends(get_db),
+) -> FrameworkMatrixResponse:
+    """Retrieve framework matrix aggregating OWASP LLM Top 10, MITRE ATLAS, and NIST AI RMF."""
+    get_assessment(session=session, org_id=membership.org_id, assessment_id=assessment_id)
+    findings = list_findings(session=session, org_id=membership.org_id, assessment_id=assessment_id)
+    matrix = framework_mapper.generate_matrix(findings)
+    return FrameworkMatrixResponse(
+        assessment_id=assessment_id,
+        owasp_llm_top_10=matrix.get("OWASP_LLM_TOP_10", []),  # type: ignore[arg-type]
+        mitre_atlas=matrix.get("MITRE_ATLAS", []),  # type: ignore[arg-type]
+        nist_ai_rmf=matrix.get("NIST_AI_RMF", []),  # type: ignore[arg-type]
+    )

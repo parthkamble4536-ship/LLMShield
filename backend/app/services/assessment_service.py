@@ -106,3 +106,16 @@ def list_findings(session: Session, org_id: str, assessment_id: str) -> list[Fin
         .order_by(Finding.created_at.asc())
         .all()
     )
+
+
+def get_finding(session: Session, org_id: str, assessment_id: str, finding_id: str) -> Finding:
+    """Retrieve an individual finding asserting tenant ownership."""
+    get_assessment(session, org_id, assessment_id)
+    finding = (
+        session.query(Finding)
+        .filter_by(assessment_id=assessment_id, id=finding_id)
+        .first()
+    )
+    if not finding:
+        raise ResourceNotFoundError(f"Finding with ID '{finding_id}' not found in assessment '{assessment_id}'.")
+    return finding
