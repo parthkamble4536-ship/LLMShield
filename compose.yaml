@@ -1,0 +1,115 @@
+# LLMShield - Enterprise Multi-Container Orchestration (Docker Compose)
+# Defines API service, hardened PostgreSQL 16 database, and Redis coordination.
+
+services:
+  llmshield-api:
+    container_name: llmshield-api
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-llmshield}:${POSTGRES_PASSWORD:-llmshield_secure_pass}@llmshield-db:5432/${POSTGRES_DB:-llmshield}
+      - SECRET_KEY=${SECRET_KEY:-change_me_super_secret_enterprise_jwt_key_32bytes}
+      - SIGNING_KEY_PATH=/app/data/keys/ed25519_platform.pem
+      - DEBUG=${DEBUG:-false}
+      - APP_ENV=${APP_ENV:-production}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /run:rw,noexec,nosuid,size=16m
+    volumes:
+      - evidence_data:/app/data/evidence
+      - keys_data:/app/data/keys
+    networks:
+      - internal-net
+      - egress-net
+    depends_on:
+      llmshield-db:
+        condition: service_healthy
+      llmshield-redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+
+  llmshield-db:
+    container_name: llmshield-db
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-llmshield}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-llmshield_secure_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-llmshield}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-llmshield} -d ${POSTGRES_DB:-llmshield}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+  llmshield-redis:
+    container_name: llmshield-redis
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-redis_secure_pass}", "--save", "60", "1"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - internal-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-redis_secure_pass}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 64M
+
+networks:
+  # Internal network: isolated with zero public port binding for DB and Redis
+  internal-net:
+    driver: bridge
+    internal: true
+  # Egress network: outbound bridge network for API target adapters
+  egress-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    name: llmshield_postgres_data
+  redis_data:
+    name: llmshield_redis_data
+  evidence_data:
+    name: llmshield_evidence_data
+  keys_data:
+    name: llmshield_keys_data

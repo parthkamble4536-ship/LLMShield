@@ -41,6 +41,7 @@ from backend.app.db.models.target import Target
 from backend.app.detection.pipeline import detection_pipeline
 from backend.app.detection.risk import risk_engine
 from backend.app.engine.state_machine import validate_state_transition
+from backend.app.forensics.ledger import forensic_ledger
 from backend.app.services.audit_service import record_audit_log
 from backend.app.services.authorization_service import validate_target_authorization
 from backend.app.testing.base import SecurityTestCase
@@ -350,6 +351,9 @@ class ExecutionEngine:
                 else:
                     validate_state_transition(assessment.status, "COMPLETED")
                     assessment.status = "COMPLETED"
+
+                # Seal terminal checkpoint with Ed25519 signature
+                forensic_ledger.seal_checkpoint(self.session, assessment.id)
 
             self.session.commit()
 

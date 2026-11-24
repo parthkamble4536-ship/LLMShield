@@ -1,4 +1,4 @@
-"""Models package re-exporting all 16 approved domain entities."""
+"""Models package re-exporting all approved domain entities."""
 
 from backend.app.db.models.tenant import (
     Organization,
@@ -23,6 +23,18 @@ from backend.app.db.models.assessment import (
     Report,
     AuditLog,
 )
+from backend.app.db.models.forensics import (
+    ForensicCheckpoint,
+)
+from backend.app.db.models.replay import (
+    ReplaySession,
+    ReplayComparison,
+)
+from backend.app.db.models.regression import (
+    RegressionCase,
+    RegressionCampaign,
+    RegressionResult,
+)
 
 __all__ = [
     "Organization",
@@ -42,4 +54,10 @@ __all__ = [
     "Finding",
     "Report",
     "AuditLog",
+    "ForensicCheckpoint",
+    "ReplaySession",
+    "ReplayComparison",
+    "RegressionCase",
+    "RegressionCampaign",
+    "RegressionResult",
 ]

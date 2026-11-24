@@ -1,17 +1,17 @@
 # Project Status — LLMShield
 **Enterprise AI Security Testing & Red Teaming Platform**
-*Last Updated: 2026-11-24 | Milestone: Phase 4 Detection Engine & Risk Intelligence Completed*
+*Last Updated: 2026-11-24 | Milestone: Phase 5 Forensic Integrity, Attack Replay, Regression Testing & Docker Orchestration Completed*
 
 ---
 
 ## 1. Project Health & Workspace Verification
 
-- **Current Milestone:** **Phase 4: Detection Engine & Enterprise Risk Intelligence** (COMPLETED & VERIFIED)
-- **Overall Status:** **PHASE 4 COMPLETE — READY FOR PHASE 5**
+- **Current Milestone:** **Phase 5: Forensic Integrity, Attack Replay, Regression Testing & Docker Orchestration** (COMPLETED & VERIFIED)
+- **Overall Status:** **PHASE 5 COMPLETE — READY FOR PHASE 6**
 - **Authorized Workspace:** `D:\Projects\LLMShield`
 - **Isolation Confirmation:** **100% Isolated.** Sibling projects (`TriageHound`, `AEGIS-Recon`, `ForenSight`) remain completely untouched and outside working scope.
 - **Git Repository:** Branch `main`, commits preserved.
-- **Test Metrics:** **107 automated tests passed in 59.93s with 90% total line coverage**.
+- **Test Metrics:** **132 automated tests passed in 74.43s with 90% total line coverage**. Zero test failures.
 
 ---
 
@@ -25,8 +25,8 @@
 | **Phase 2** | Core Backend, Auth & Target Management | **COMPLETED** | FastAPI application lifecycle, Argon2id auth, JWT tokens, RBAC permissions, tenant isolation, encrypted target credentials at rest, replay-protected nonce authorization grants, instant revocation, immutable audit logs, 24 API/E2E tests (**56 total tests passing, 92% coverage**). |
 | **Phase 3** | Security Test Framework & Target Adapters | **COMPLETED** | Simulated AI target (protected/vulnerable), OpenAI-compatible adapter, two-tier SSRF defense with DNS pinning and IP obfuscation handling, 4 security test categories (12 standard tests), deterministic validators (Regex, Canary, Tool Abuse, Refusal), assessment state machine (PENDING $\to$ RUNNING $\to$ COMPLETED/FAILED/ABORTED), request budget & scope enforcement, 28 new tests (**84 total tests passing, 88% coverage**). |
 | **Phase 4** | Detection Engine & Risk Intelligence | **COMPLETED** | Signal extraction & false positive suppression, versioned rule catalog & registry, multi-factor confidence scoring, CWE taxonomy classification, AI Risk Scoring (ARS v1.0) with deduplication & diminishing marginal contributions, framework mappings (OWASP LLM Top 10 2025, MITRE ATLAS v4.0, NIST AI RMF 1.0), deterministic remediation intelligence, posture analytics, and REST API endpoints (**107 total tests passing, 90% coverage**). |
-| **Phase 5** | Forensic Trace & Attack Replay | *Next Milestone* | SHA-256 hash chaining, tamper detection, regression diffing. |
-| **Phase 6** | Gemini AI Advisory Integration | *Pending* | Decoupled client, sanitizer, deterministic fallback. |
+| **Phase 5** | Forensic Integrity, Replay, Regression & Docker | **COMPLETED** | Monotonic sequence & SHA-256 hash chaining, Ed25519 terminal checkpoint sealing, 11 corruption/tampering verifier, dual-mode attack replay (`FORENSIC_OFFLINE` & `LIVE_RETEST`), security regression test lifecycle, 6 new relational tables (23 physical tables total), multi-stage Dockerfile, compose orchestration with network separation & read-only rootfs (**132 total tests passing, 90% coverage**). |
+| **Phase 6** | Gemini AI Advisory Integration | *Next Milestone* | Decoupled client, sanitizer, deterministic fallback. |
 | **Phase 7** | Frontend Dashboard & PDF Reporting | *Pending* | 13 responsive views, ReportLab PDF generator, JSON/CSV exports. |
 | **Phase 8** | Security Hardening & Penetration Testing | *Pending* | SSRF defense verification, tool sandboxing, tamper audits. |
 | **Phase 9** | Release Packaging & Documentation | *Pending* | Docker configurations, user guide, clean install validation. |
@@ -89,3 +89,74 @@
    - `GET /api/v1/assessments/{id}/security-posture`: Returns comprehensive risk profile, band, severity and category distributions, framework matrix, and top 5 remediation priorities.
    - `GET /api/v1/assessments/{id}/findings/{finding_id}`: Returns finding details including original execution request payload and raw response.
    - `GET /api/v1/assessments/{id}/framework-mappings`: Returns aggregated OWASP, ATLAS, and NIST compliance matrices.
+
+---
+
+## 4. Phase 5 Implementation Summary
+
+### Delivered Components:
+
+1. **Cryptographically Verifiable Forensic Ledger (`backend/app/forensics/ledger.py`):**
+   - Strictly monotonic sequence numbering starting from genesis ($0, 1, 2, \dots, N$).
+   - RFC 8785 JSON Canonicalization Scheme (JCS) deterministic byte serialization.
+   - SHA-256 hash chaining formula: $H_i = \text{SHA-256}(H_{i-1} \parallel \text{canonical}(P_i))$.
+   - Automatic terminal checkpoint sealing on assessment completion (`ForensicCheckpoint`).
+   - Checkpoint envelope signed with Ed25519 asymmetric private keys.
+
+2. **Ed25519 Key Lifecycle Management (`backend/app/forensics/keys.py`, `backend/app/core/crypto.py`):**
+   - Platform signing key generation with strict filesystem permission enforcement (0600 on POSIX).
+   - Key storage, rotation, revocation tracking, and active key retrieval.
+   - Public key exposure endpoint (`GET /api/v1/forensics/public-keys`) for independent auditor verification.
+   - Private signing keys are never exposed via APIs or serialized in public models.
+
+3. **Independent Public-Key Ledger Verifier (`backend/app/forensics/verifier.py`):**
+   - Comprehensive detection of all 11 corruption and tampering conditions:
+     1. Event payload modified (cryptographic hash mismatch).
+     2. Non-canonical or malformed JSON payload.
+     3. Broken previous-hash reference (genesis or intermediate).
+     4. Missing event sequence gap ($seq \neq prev + 1$).
+     5. Reordered events ($seq \le prev$).
+     6. Duplicate sequence numbers.
+     7. Non-zero sequence start ($first \neq 0$).
+     8. Truncated event chains ($total < checkpoint.total$).
+     9. Invalid Ed25519 signature on checkpoint envelope.
+     10. Checkpoint / event `assessment_id` mismatch.
+     11. Missing checkpoint on completed or failed assessment.
+   - Produces structured `VerificationReport` with validation status (`VALID`, `INVALID`, `INCOMPLETE`, `UNVERIFIABLE`), checked event counts, and explicit failure diagnostics.
+
+4. **Forensic Evidence Management Subsystem (`backend/app/forensics/evidence.py`, `backend/app/api/v1/forensics.py`):**
+   - Paginated forensic trace retrieval (`GET /api/v1/forensics/assessments/{id}/traces`).
+   - Terminal checkpoint endpoint (`GET /api/v1/forensics/assessments/{id}/checkpoint`).
+   - On-demand verification endpoint (`POST /api/v1/forensics/assessments/{id}/verify`).
+   - Finding evidence provenance link (`GET /api/v1/forensics/findings/{finding_id}/evidence`).
+   - Full RBAC enforcement (`assessment:read`, `assessment:verify`) and tenant isolation with immutable audit logging.
+
+5. **Attack Replay Engine with Mode Separation (`backend/app/replay/`):**
+   - Strict architectural separation of replay modes:
+     - **Mode A (`FORENSIC_OFFLINE`):** 100% offline; re-evaluates recorded target responses against updated detection rules without making network calls.
+     - **Mode B (`LIVE_RETEST`):** Re-executes test cases against target; strictly requires active, unexpired target authorization grants, enforces scope restrictions, request budgets, and SSRF policies.
+   - Differential comparator (`ReplayComparator`) classifying outcomes:
+     - `VULNERABILITY_PERSISTS`: Target remains vulnerable.
+     - `VULNERABILITY_RESOLVED`: Target successfully mitigated weakness.
+     - `REGRESSION_DETECTED`: Previously secure test became vulnerable.
+     - `RESULT_CHANGED`: Finding severity or confidence shifted.
+     - `INCONCLUSIVE`: Execution errored or could not complete.
+   - Replay REST APIs: `POST /api/v1/replay/assessments/{id}/offline`, `POST /api/v1/replay/assessments/{id}/retest`, `GET /api/v1/replay/sessions/{id}`, `GET /api/v1/replay/sessions/{id}/comparisons`.
+
+6. **Security Regression Testing Subsystem (`backend/app/regression/`):**
+   - Finding-to-Regression promotion: `RegressionService.create_case_from_finding()`.
+   - Regression campaigns: `create_campaign()`, `execute_campaign()`.
+   - Campaign outcome evaluation: `CLEAN`, `REGRESSION_DETECTED`, `ATTENTION_REQUIRED`.
+   - Regression REST APIs: `POST /api/v1/regression/cases`, `GET /api/v1/regression/cases`, `POST /api/v1/regression/campaigns`, `POST /api/v1/regression/campaigns/{id}/execute`, `GET /api/v1/regression/campaigns/{id}`.
+
+7. **Docker Multi-Container Deployment Orchestration (`Dockerfile`, `compose.yaml`, `docker-compose.prod.yaml`):**
+   - Multi-stage build (`python:3.13-slim`), unprivileged user (`llmshield:llmshield`, UID 10001), healthcheck.
+   - Compose services: `llmshield-api`, `llmshield-db` (Postgres 16 Alpine), `llmshield-redis` (Redis 7 Alpine).
+   - Network isolation: `internal-net` (database/redis) separated from `egress-net` (target egress).
+   - Container security hardening: read-only root filesystem, tmpfs mounts for `/tmp` and `/run`, drop all Linux capabilities (`cap_drop: [ALL]`), `no-new-privileges: true`, resource limits.
+   - Production entrypoint script (`docker/entrypoint.sh`), environment template (`docker/.env.example`), and comprehensive operations guide (`docs/DEPLOYMENT.md`).
+
+8. **Database & Persistence Evolution:**
+   - 6 new relational tables (`forensic_checkpoints`, `replay_sessions`, `replay_comparisons`, `regression_cases`, `regression_campaigns`, `regression_results`).
+   - Total physical database tables: **23 physical tables**.
+   - Alembic migration `9a2b3c4d5e6f` verified with clean upgrade and downgrade cycle.

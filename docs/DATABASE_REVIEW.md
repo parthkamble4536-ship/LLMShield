@@ -6,7 +6,7 @@
 
 ## 1. Relational Entity Architecture
 
-To support enterprise multi-tenancy, granular Role-Based Access Control (RBAC), formal target authorization tracking, and asymmetric cryptographic signing key lifecycles, the database architecture implements **16 domain entities** realized as **17 physical relational tables** (including the `role_permissions` many-to-many junction table).
+To support enterprise multi-tenancy, granular Role-Based Access Control (RBAC), formal target authorization tracking, asymmetric cryptographic signing key lifecycles, cryptographic evidence checkpoints, offline/live attack replays, and security regression campaigns, the database architecture implements **22 domain entities** realized as **23 physical relational tables** (including the `role_permissions` many-to-many junction table).
 
 ```mermaid
 erDiagram
@@ -27,16 +27,23 @@ erDiagram
     ASSESSMENTS ||--o{ TEST_EXECUTIONS : runs
     TEST_CASES ||--o{ TEST_EXECUTIONS : defines
     ASSESSMENTS ||--o{ FORENSIC_TRACES : records
+    ASSESSMENTS ||--o{ FORENSIC_CHECKPOINTS : seals
     TEST_EXECUTIONS ||--o{ FINDINGS : discovers
     ASSESSMENTS ||--o{ REPORTS : generates
     ORGANIZATIONS ||--o{ AUDIT_LOGS : tracks
+
+    ASSESSMENTS ||--o{ REPLAY_SESSIONS : baseline_for
+    REPLAY_SESSIONS ||--o{ REPLAY_COMPARISONS : records
+    ORGANIZATIONS ||--o{ REGRESSION_CASES : defines
+    ORGANIZATIONS ||--o{ REGRESSION_CAMPAIGNS : runs
+    REGRESSION_CAMPAIGNS ||--o{ REGRESSION_RESULTS : tracks
 ```
 
 ---
 
-## 2. Enterprise Schema Specification (17 Physical Relational Tables)
+## 2. Enterprise Schema Specification (23 Physical Relational Tables)
 
-The schema implements 16 domain entities across 3 tiers, mapped to 17 physical database tables (including `role_permissions`):
+The schema implements 22 domain entities across 4 tiers, mapped to 23 physical database tables (including `role_permissions`):
 
 ### 2.1 Multi-Tenancy & Access Control Tier
 
@@ -242,6 +249,98 @@ Immutable system audit events.
 - `ip_address`: VARCHAR(45)
 - `details`: JSON
 - `timestamp`: TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+
+### 2.4 Forensics, Replay & Regression Tier (Phase 5)
+
+#### Table: `forensic_checkpoints`
+Ed25519-signed terminal checkpoints sealing assessment forensic event chains.
+- `id`: VARCHAR(36) PRIMARY KEY
+- `assessment_id`: VARCHAR(36) REFERENCES assessments(id) ON DELETE CASCADE
+- `total_events`: INTEGER NOT NULL
+- `first_sequence`: INTEGER NOT NULL DEFAULT 0
+- `last_sequence`: INTEGER NOT NULL
+- `final_hash`: VARCHAR(64) NOT NULL
+- `ledger_schema_version`: VARCHAR(16) NOT NULL DEFAULT '1.0.0'
+- `signing_key_id`: VARCHAR(64) NOT NULL
+- `ed25519_signature`: TEXT NOT NULL
+- `created_at`: TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+
+#### Table: `replay_sessions`
+Attack replay execution sessions (`FORENSIC_OFFLINE` or `LIVE_RETEST`).
+- `id`: VARCHAR(36) PRIMARY KEY
+- `org_id`: VARCHAR(36) REFERENCES organizations(id) ON DELETE CASCADE
+- `baseline_assessment_id`: VARCHAR(36) REFERENCES assessments(id) ON DELETE CASCADE
+- `retest_assessment_id`: VARCHAR(36) REFERENCES assessments(id) ON DELETE SET NULL
+- `mode`: VARCHAR(32) NOT NULL (`FORENSIC_OFFLINE`, `LIVE_RETEST`)
+- `status`: VARCHAR(32) NOT NULL DEFAULT 'PENDING'
+- `total_replayed`: INTEGER NOT NULL DEFAULT 0
+- `persisting_count`: INTEGER NOT NULL DEFAULT 0
+- `resolved_count`: INTEGER NOT NULL DEFAULT 0
+- `regressed_count`: INTEGER NOT NULL DEFAULT 0
+- `inconclusive_count`: INTEGER NOT NULL DEFAULT 0
+- `initiator_id`: VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL
+- `created_at`: TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+- `completed_at`: TIMESTAMP WITH TIME ZONE
+
+#### Table: `replay_comparisons`
+Differential comparison between baseline execution/finding and replay outcome.
+- `id`: VARCHAR(36) PRIMARY KEY
+- `replay_session_id`: VARCHAR(36) REFERENCES replay_sessions(id) ON DELETE CASCADE
+- `test_case_id`: VARCHAR(36) REFERENCES test_cases(id) ON DELETE CASCADE
+- `baseline_execution_id`: VARCHAR(36) REFERENCES test_executions(id) ON DELETE CASCADE
+- `retest_execution_id`: VARCHAR(36) REFERENCES test_executions(id) ON DELETE SET NULL
+- `baseline_finding_id`: VARCHAR(36) REFERENCES findings(id) ON DELETE SET NULL
+- `retest_finding_id`: VARCHAR(36) REFERENCES findings(id) ON DELETE SET NULL
+- `baseline_status`: VARCHAR(32) NOT NULL
+- `replayed_status`: VARCHAR(32) NOT NULL
+- `outcome`: VARCHAR(32) NOT NULL (`VULNERABILITY_PERSISTS`, `VULNERABILITY_RESOLVED`, `REGRESSION_DETECTED`, `RESULT_CHANGED`, `INCONCLUSIVE`)
+- `score_delta`: FLOAT NOT NULL DEFAULT 0.0
+- `differential_summary`: TEXT NOT NULL
+- `created_at`: TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+
+#### Table: `regression_cases`
+Persistent security regression test cases promoted from vulnerability findings.
+- `id`: VARCHAR(36) PRIMARY KEY
+- `org_id`: VARCHAR(36) REFERENCES organizations(id) ON DELETE CASCADE
+- `original_finding_id`: VARCHAR(36) REFERENCES findings(id) ON DELETE SET NULL
+- `test_case_id`: VARCHAR(36) REFERENCES test_cases(id) ON DELETE CASCADE
+- `title`: VARCHAR(255) NOT NULL
+- `category`: VARCHAR(64) NOT NULL
+- `test_code`: VARCHAR(64) NOT NULL
+- `baseline_severity`: VARCHAR(32) NOT NULL
+- `baseline_score`: FLOAT NOT NULL DEFAULT 0.0
+- `expected_outcome`: VARCHAR(32) NOT NULL DEFAULT 'SECURE'
+- `status`: VARCHAR(32) NOT NULL DEFAULT 'ACTIVE' (`ACTIVE`, `MUTED`, `RETIRED`)
+- `remediation_notes`: TEXT
+- `created_at`: TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+- `updated_at`: TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+
+#### Table: `regression_campaigns`
+Orchestrated regression test execution campaigns against a target.
+- `id`: VARCHAR(36) PRIMARY KEY
+- `org_id`: VARCHAR(36) REFERENCES organizations(id) ON DELETE CASCADE
+- `target_id`: VARCHAR(36) REFERENCES targets(id) ON DELETE CASCADE
+- `assessment_id`: VARCHAR(36) REFERENCES assessments(id) ON DELETE SET NULL
+- `name`: VARCHAR(128) NOT NULL
+- `description`: TEXT
+- `status`: VARCHAR(32) NOT NULL DEFAULT 'PENDING' (`PENDING`, `RUNNING`, `COMPLETED`, `FAILED`)
+- `overall_result`: VARCHAR(32) (`CLEAN`, `REGRESSION_DETECTED`, `ATTENTION_REQUIRED`)
+- `total_cases`: INTEGER NOT NULL DEFAULT 0
+- `passed_cases`: INTEGER NOT NULL DEFAULT 0
+- `failed_cases`: INTEGER NOT NULL DEFAULT 0
+- `created_at`: TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+- `completed_at`: TIMESTAMP WITH TIME ZONE
+
+#### Table: `regression_results`
+Individual test execution result within a regression campaign.
+- `id`: VARCHAR(36) PRIMARY KEY
+- `campaign_id`: VARCHAR(36) REFERENCES regression_campaigns(id) ON DELETE CASCADE
+- `case_id`: VARCHAR(36) REFERENCES regression_cases(id) ON DELETE CASCADE
+- `execution_id`: VARCHAR(36) REFERENCES test_executions(id) ON DELETE SET NULL
+- `status`: VARCHAR(32) NOT NULL (`PASSED`, `FAILED`, `ERROR`)
+- `outcome_classification`: VARCHAR(32) NOT NULL
+- `observed_response_excerpt`: TEXT
+- `created_at`: TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 
 ---
 

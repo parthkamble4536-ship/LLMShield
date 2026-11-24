@@ -73,6 +73,20 @@ def get_or_create_platform_signing_key(path: Path | str) -> ed25519.Ed25519Priva
     return key
 
 
+def format_checkpoint_timestamp(dt: object) -> str:
+    """Format checkpoint datetime into an unambiguous ISO-8601 UTC string."""
+    from datetime import datetime, timezone
+    if isinstance(dt, str):
+        return dt
+    if not isinstance(dt, datetime):
+        return str(dt)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
+    return dt.isoformat()
+
+
 def sign_checkpoint(private_key: ed25519.Ed25519PrivateKey, data: bytes) -> str:
     """Sign terminal checkpoint bytes using Ed25519 and return lowercase hex signature."""
     sig = private_key.sign(data)
