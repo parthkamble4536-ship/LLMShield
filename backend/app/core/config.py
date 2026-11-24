@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = Field(default="", description="Optional Google Gemini API key.")
     GEMINI_MODEL: str = "gemini-2.0-flash"
     GEMINI_ENABLED: bool = False
+    GEMINI_TIMEOUT_SECONDS: int = 15
+    GEMINI_MAX_RETRIES: int = 2
+    GEMINI_ALLOW_EXTERNAL_SHARING: bool = False  # Explicit user consent required to send sanitized data to external AI API
 
     @field_validator("DATABASE_SYNC_URL", mode="before")
     @classmethod

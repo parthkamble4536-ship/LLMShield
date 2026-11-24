@@ -6,7 +6,7 @@
 
 ## 1. Relational Entity Architecture
 
-To support enterprise multi-tenancy, granular Role-Based Access Control (RBAC), formal target authorization tracking, asymmetric cryptographic signing key lifecycles, cryptographic evidence checkpoints, offline/live attack replays, and security regression campaigns, the database architecture implements **22 domain entities** realized as **23 physical relational tables** (including the `role_permissions` many-to-many junction table).
+To support enterprise multi-tenancy, granular Role-Based Access Control (RBAC), formal target authorization tracking, asymmetric cryptographic signing key lifecycles, cryptographic evidence checkpoints, offline/live attack replays, security regression campaigns, and AI advisory reporting, the database architecture implements **23 domain entities** realized as **24 physical relational tables** (including the `role_permissions` many-to-many junction table).
 
 ```mermaid
 erDiagram
@@ -30,6 +30,8 @@ erDiagram
     ASSESSMENTS ||--o{ FORENSIC_CHECKPOINTS : seals
     TEST_EXECUTIONS ||--o{ FINDINGS : discovers
     ASSESSMENTS ||--o{ REPORTS : generates
+    ASSESSMENTS ||--o{ ADVISORY_REPORTS : contextualizes
+    FINDINGS ||--o{ ADVISORY_REPORTS : explains
     ORGANIZATIONS ||--o{ AUDIT_LOGS : tracks
 
     ASSESSMENTS ||--o{ REPLAY_SESSIONS : baseline_for
@@ -41,9 +43,9 @@ erDiagram
 
 ---
 
-## 2. Enterprise Schema Specification (23 Physical Relational Tables)
+## 2. Enterprise Schema Specification (24 Physical Relational Tables)
 
-The schema implements 22 domain entities across 4 tiers, mapped to 23 physical database tables (including `role_permissions`):
+The schema implements 23 domain entities across 5 functional tiers, mapped to 24 physical database tables (including `role_permissions`):
 
 ### 2.1 Multi-Tenancy & Access Control Tier
 
@@ -341,6 +343,26 @@ Individual test execution result within a regression campaign.
 - `outcome_classification`: VARCHAR(32) NOT NULL
 - `observed_response_excerpt`: TEXT
 - `created_at`: TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+
+### 2.5 AI Advisory Intelligence Tier
+
+#### Table: `advisory_reports`
+Stores decoupled AI advisory reports and deterministic fallback narratives for assessment findings and executive summaries.
+- `id`: VARCHAR(36) PRIMARY KEY
+- `org_id`: VARCHAR(36) FOREIGN KEY -> `organizations.id` ON DELETE CASCADE
+- `assessment_id`: VARCHAR(36) FOREIGN KEY -> `assessments.id` ON DELETE CASCADE
+- `finding_id`: VARCHAR(36) FOREIGN KEY -> `findings.id` ON DELETE SET NULL, NULLABLE
+- `advisory_type`: VARCHAR(32) NOT NULL (`FINDING_ANALYSIS`, `EXECUTIVE_SUMMARY`)
+- `is_ai_advisory`: BOOLEAN NOT NULL DEFAULT FALSE
+- `advisory_status`: VARCHAR(32) NOT NULL (`COMPLETED`, `FALLBACK`, `FAILED`)
+- `provider`: VARCHAR(64) NOT NULL (`google-gemini`, `deterministic-fallback`)
+- `model`: VARCHAR(64) NOT NULL
+- `prompt_template_version`: VARCHAR(32) NOT NULL
+- `sanitization_metadata`: JSON NOT NULL
+- `advisory_output`: JSON NOT NULL
+- `created_by`: VARCHAR(36) NULLABLE
+- `created_at`: TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+- Indices: `idx_advisory_org`, `idx_advisory_assessment`, `idx_advisory_finding`
 
 ---
 

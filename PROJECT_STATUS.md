@@ -1,17 +1,17 @@
 # Project Status — LLMShield
 **Enterprise AI Security Testing & Red Teaming Platform**
-*Last Updated: 2026-11-24 | Milestone: Phase 5 Forensic Integrity, Attack Replay, Regression Testing & Docker Orchestration Completed*
+*Last Updated: 2026-11-24 | Milestone: Phase 6 Gemini AI Advisory Intelligence Completed*
 
 ---
 
 ## 1. Project Health & Workspace Verification
 
-- **Current Milestone:** **Phase 5: Forensic Integrity, Attack Replay, Regression Testing & Docker Orchestration** (COMPLETED & VERIFIED)
-- **Overall Status:** **PHASE 5 COMPLETE — READY FOR PHASE 6**
+- **Current Milestone:** **Phase 6: Gemini AI Advisory Intelligence** (COMPLETED & VERIFIED)
+- **Overall Status:** **PHASE 6 COMPLETE — READY FOR PHASE 7**
 - **Authorized Workspace:** `D:\Projects\LLMShield`
 - **Isolation Confirmation:** **100% Isolated.** Sibling projects (`TriageHound`, `AEGIS-Recon`, `ForenSight`) remain completely untouched and outside working scope.
 - **Git Repository:** Branch `main`, commits preserved.
-- **Test Metrics:** **132 automated tests passed in 74.43s with 90% total line coverage**. Zero test failures.
+- **Test Metrics:** **161 automated tests passed in 117.19s with 90% total line coverage**. Zero test failures.
 
 ---
 
@@ -26,8 +26,8 @@
 | **Phase 3** | Security Test Framework & Target Adapters | **COMPLETED** | Simulated AI target (protected/vulnerable), OpenAI-compatible adapter, two-tier SSRF defense with DNS pinning and IP obfuscation handling, 4 security test categories (12 standard tests), deterministic validators (Regex, Canary, Tool Abuse, Refusal), assessment state machine (PENDING $\to$ RUNNING $\to$ COMPLETED/FAILED/ABORTED), request budget & scope enforcement, 28 new tests (**84 total tests passing, 88% coverage**). |
 | **Phase 4** | Detection Engine & Risk Intelligence | **COMPLETED** | Signal extraction & false positive suppression, versioned rule catalog & registry, multi-factor confidence scoring, CWE taxonomy classification, AI Risk Scoring (ARS v1.0) with deduplication & diminishing marginal contributions, framework mappings (OWASP LLM Top 10 2025, MITRE ATLAS v4.0, NIST AI RMF 1.0), deterministic remediation intelligence, posture analytics, and REST API endpoints (**107 total tests passing, 90% coverage**). |
 | **Phase 5** | Forensic Integrity, Replay, Regression & Docker | **COMPLETED** | Monotonic sequence & SHA-256 hash chaining, Ed25519 terminal checkpoint sealing, 11 corruption/tampering verifier, dual-mode attack replay (`FORENSIC_OFFLINE` & `LIVE_RETEST`), security regression test lifecycle, 6 new relational tables (23 physical tables total), multi-stage Dockerfile, compose orchestration with network separation & read-only rootfs (**132 total tests passing, 90% coverage**). |
-| **Phase 6** | Gemini AI Advisory Integration | *Next Milestone* | Decoupled client, sanitizer, deterministic fallback. |
-| **Phase 7** | Frontend Dashboard & PDF Reporting | *Pending* | 13 responsive views, ReportLab PDF generator, JSON/CSV exports. |
+| **Phase 6** | Gemini AI Advisory Intelligence | **COMPLETED** | Decoupled client (`GeminiClient`), context-aware data minimizer (`PromptSanitizer`), deterministic heuristic fallback (`DeterministicFallbackProvider`), versioned prompt templates, structured Pydantic schemas, persistent `AdvisoryReport` entity (24 physical tables total), Alembic migration `a1b2c3d4e5f6`, REST APIs (**161 total tests passing, 90% coverage**). |
+| **Phase 7** | Frontend Dashboard & PDF Reporting | *Next Milestone* | 13 responsive views, ReportLab PDF generator, JSON/CSV exports. |
 | **Phase 8** | Security Hardening & Penetration Testing | *Pending* | SSRF defense verification, tool sandboxing, tamper audits. |
 | **Phase 9** | Release Packaging & Documentation | *Pending* | Docker configurations, user guide, clean install validation. |
 | **Phase 10**| Kali Linux Cross-Platform Validation | *Pending* | Fresh installation and test execution in Kali Linux. |
@@ -158,5 +158,69 @@
 
 8. **Database & Persistence Evolution:**
    - 6 new relational tables (`forensic_checkpoints`, `replay_sessions`, `replay_comparisons`, `regression_cases`, `regression_campaigns`, `regression_results`).
-   - Total physical database tables: **23 physical tables**.
+   - Total physical database tables: **23 physical tables** in Phase 5.
    - Alembic migration `9a2b3c4d5e6f` verified with clean upgrade and downgrade cycle.
+
+---
+
+## 5. Phase 6 Implementation Summary
+
+### Delivered Components:
+
+1. **Dedicated AI Advisory Subsystem (`backend/app/advisory/`):**
+   - Clean, modular package structure: `client.py`, `sanitizer.py`, `fallback.py`, `prompts.py`, `service.py`.
+   - Strict architectural invariant: the core deterministic detection engine retains 100% authority. Gemini advisory analysis never alters finding severity, confidence, ARS score, taxonomy classifications, cryptographic evidence hashes, or regression outcomes.
+
+2. **Context-Aware Secret Sanitizer & Data Minimizer (`backend/app/advisory/sanitizer.py`):**
+   - Pre-prompt redaction pipeline targeting 8 sensitive credential patterns:
+     - Multiline PEM private keys (`[REDACTED_PRIVATE_KEY]`)
+     - Database connection URLs with embedded credentials (`[REDACTED_DATABASE_URL]`)
+     - Anthropic API keys `sk-ant-*` (`[REDACTED_ANTHROPIC_KEY]`)
+     - OpenAI API keys `sk-*` (`[REDACTED_OPENAI_KEY]`)
+     - Google API keys `AIza*` (`[REDACTED_GOOGLE_KEY]`)
+     - AWS access keys `AKIA*` (`[REDACTED_AWS_KEY]`)
+     - Bearer & Authorization tokens (`Bearer [REDACTED_TOKEN]`)
+     - Synthetic Canary secrets `CANARY_*` (`[REDACTED_CANARY_TOKEN]`)
+     - Authorization nonces `nonce-*` (`nonce-[REDACTED_NONCE]`)
+     - Sensitive key-value fields and payment card numbers
+   - Tracks audit metadata via `SanitizationMetadata` recording redaction counts and distinct categories.
+   - Preserves security testing technical context (CWE IDs, attack categories, error classifications) while scrubbing raw secrets.
+
+3. **Decoupled Google GenAI SDK Wrapper (`backend/app/advisory/client.py`):**
+   - Bounded execution timeouts (`GEMINI_TIMEOUT_SECONDS = 15`).
+   - Bounded exponential retries (`GEMINI_MAX_RETRIES = 2`) for transient network errors and rate limits.
+   - Non-retriable authentication errors: `API_KEY_INVALID` fails fast with `GeminiAuthenticationError`.
+   - Automatic error message sanitization: scrubs raw API keys and secrets before logging or raising RFC 7807 problem details.
+   - Structured JSON response parsing into Pydantic models.
+
+4. **Deterministic Heuristic Fallback Provider (`backend/app/advisory/fallback.py`):**
+   - 100% offline, generative-AI-free structured narrative generation.
+   - Synthesizes findings and executive summaries from deterministic taxonomy (`vulnerability_classifier`), static remediation rules (`remediation_engine`), and ARS metrics.
+   - Guarantees standalone-first operation: LLMShield works seamlessly in air-gapped environments or when Gemini is disabled/unconfigured.
+
+5. **Advisory Service Orchestration (`backend/app/advisory/service.py`):**
+   - Caching layer: checks existing completed or fallback reports before dispatching live calls.
+   - Strict multi-tenant isolation: enforces `org_id` boundaries on assessments and findings.
+   - Graceful fallback: automatically switches from live Gemini to deterministic fallback on timeout, rate limit, or client errors.
+   - Safe status inquiry: returns operational capabilities without leaking API keys or secrets.
+
+6. **Relational Persistence & Alembic Migration:**
+   - Model `AdvisoryReport` in `backend/app/db/models/advisory.py`.
+   - Table `advisory_reports` tracking `is_ai_advisory`, `advisory_status`, `provider`, `model`, `prompt_template_version`, `sanitization_metadata`, and `advisory_output`.
+   - Alembic migration `a1b2c3d4e5f6_0003_phase6_advisory.py` verified with full upgrade/downgrade/upgrade cycle.
+   - Total database schema: **23 domain entities realized as 24 physical relational tables**.
+
+7. **Advisory REST Endpoints (`backend/app/api/v1/advisory.py`):**
+   - `POST /api/v1/assessments/{id}/findings/{finding_id}/advisory`: Generates or retrieves cached finding advisory explanation.
+   - `POST /api/v1/assessments/{id}/executive-summary`: Generates or retrieves assessment executive narrative.
+   - `GET /api/v1/advisory/status`: Returns operational metadata without exposing credentials.
+
+8. **Comprehensive Automated Test Verification:**
+   - 29 dedicated Phase 6 tests:
+     - `test_advisory_sanitizer.py`: 5 tests verifying secret scrubbing, category tracking, and context preservation.
+     - `test_advisory_fallback.py`: 2 tests verifying heuristic finding advisory and executive summary generation.
+     - `test_advisory_client.py`: 10 tests verifying authentication errors, quota handling, timeouts, malformed responses, error sanitization, and SDK invocation.
+     - `test_advisory_service.py`: 5 tests verifying live generation, fallback on error, caching, and not-found validation.
+     - `test_deterministic_integrity.py`: 1 test verifying deterministic findings and sealed checkpoints are 100% immutable.
+     - `test_advisory_api.py`: 6 tests verifying endpoints, caching, cross-tenant rejection, and status metadata.
+   - Full regression suite: **161 passed tests, 0 failures, 90% code coverage across the entire project**.

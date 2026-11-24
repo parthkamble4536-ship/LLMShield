@@ -118,10 +118,20 @@ Contains a rule evaluation pipeline:
   - Scope factors: Unchanged (isolated output) vs. Changed (agent tool execution or database modification).
 - Maps findings to the **OWASP Top 10 for LLM Applications (2025/2026)** and **NIST AI RMF**.
 
-### 3.6 Gemini AI Advisory Service (Decoupled Layer)
-- Strictly isolated from core detection logic.
-- Input data passes through `DataSanitizer` to redact all synthetic canaries, authorization tokens, and PII.
-- If Gemini API is disabled, offline, or returns an error, the system automatically falls back to `DeterministicFallbackProvider` without interrupting testing or report generation.
+### 3.6 Gemini AI Advisory Service (Decoupled Advisory Layer)
+- **Strictly Non-Authoritative Architecture Invariant:** Gemini functions purely as an optional, decoupled advisory analyst. The core deterministic detection engine retains 100% authority. Advisory invocations can never alter finding severity, confidence, AI Risk Score (ARS), vulnerability classifications, forensic ledger hashes, or regression outcomes.
+- **Context-Aware Secret Minimization (`PromptSanitizer`):** Inspects and redacts sensitive credentials prior to prompt formatting. Targets multiline PEM private keys, database URLs with credentials, provider API keys (OpenAI, Anthropic, Google, AWS), Bearer tokens, synthetic canary secrets (`CANARY_*`), authorization nonces (`nonce-*`), key-value credentials, and payment cards. Tracks redaction counts and categories in `SanitizationMetadata`.
+- **Decoupled SDK Client (`GeminiClient`):** Wraps `google-genai` SDK with strict bounds:
+  - Enforces Pydantic structured output validation (`response_schema`).
+  - Strict network timeout protection (`GEMINI_TIMEOUT_SECONDS = 15`).
+  - Bounded exponential retries (`GEMINI_MAX_RETRIES = 2`) for transient network/quota faults. Permanent authentication errors (`API_KEY_INVALID`) fail immediately without useless retries.
+  - Automatic error message sanitization stripping raw API keys from trace logs and RFC 7807 problem details.
+- **Deterministic Heuristic Fallback (`DeterministicFallbackProvider`):** Provides 100% offline, generative-AI-free advisory generation synthesizing structured analysis from CWE taxonomy and static remediation intelligence (`RemediationIntelligenceEngine`). Activates seamlessly when Gemini is disabled (`GEMINI_ENABLED = False`), unconfigured (empty key), consent is declined, or when API errors/timeouts occur.
+- **Audit Persistence & Provenance (`advisory_reports`):** Stores structured outputs with prompt template versioning (`PROMPT_TEMPLATE_VERSION`), sanitization audit metadata, and explicit `is_ai_advisory: true/false` provenance labeling.
+- **Advisory REST Endpoints (`backend/app/api/v1/advisory.py`):**
+  - `POST /api/v1/assessments/{id}/findings/{finding_id}/advisory`: Generates or retrieves cached structured advisory explanation for a finding.
+  - `POST /api/v1/assessments/{id}/executive-summary`: Generates or retrieves an assessment-level executive narrative.
+  - `GET /api/v1/advisory/status`: Returns operational capability and safe configuration state without exposing credentials.
 
 ### 3.7 Enterprise Reporting Subsystem
 - Uses `ReportLab` to produce standalone, publication-ready PDF reports with:

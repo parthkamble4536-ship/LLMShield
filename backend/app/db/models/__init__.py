@@ -35,6 +35,9 @@ from backend.app.db.models.regression import (
     RegressionCampaign,
     RegressionResult,
 )
+from backend.app.db.models.advisory import (
+    AdvisoryReport,
+)
 
 __all__ = [
     "Organization",
@@ -60,4 +63,5 @@ __all__ = [
     "RegressionCase",
     "RegressionCampaign",
     "RegressionResult",
+    "AdvisoryReport",
 ]

@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from backend.app.api.v1.advisory import router as advisory_router
 from backend.app.api.v1.assessments import router as assessments_router
 from backend.app.api.v1.audit_logs import router as audit_logs_router
 from backend.app.api.v1.auth import router as auth_router
@@ -26,3 +27,5 @@ api_v1_router.include_router(test_suites_router)
 api_v1_router.include_router(forensics_router)
 api_v1_router.include_router(replay_router)
 api_v1_router.include_router(regression_router)
+api_v1_router.include_router(advisory_router)
+
