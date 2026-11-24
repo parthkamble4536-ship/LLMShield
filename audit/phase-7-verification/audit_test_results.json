@@ -1,0 +1,102 @@
+{
+  "Auth": [
+    {
+      "name": "Missing Bearer Token",
+      "passed": true,
+      "detail": "Status: 401"
+    },
+    {
+      "name": "Malformed JWT Token",
+      "passed": true,
+      "detail": "Status: 401"
+    },
+    {
+      "name": "Tampered JWT Signature",
+      "passed": true,
+      "detail": "Status: 401"
+    },
+    {
+      "name": "Expired JWT Token",
+      "passed": true,
+      "detail": "Status: 401"
+    },
+    {
+      "name": "Algorithm 'none' Rejection",
+      "passed": true,
+      "detail": "Status: 401"
+    }
+  ],
+  "Tenant Isolation": [
+    {
+      "name": "Cross-Tenant Target IDOR Prevention",
+      "passed": true,
+      "detail": "Status: 404"
+    },
+    {
+      "name": "Cross-Tenant Assessment IDOR Prevention",
+      "passed": true,
+      "detail": "Status: 404"
+    },
+    {
+      "name": "Cross-Tenant HTML Report Prevention",
+      "passed": true,
+      "detail": "Status: 404"
+    },
+    {
+      "name": "Cross-Tenant PDF Report Prevention",
+      "passed": true,
+      "detail": "Status: 404"
+    },
+    {
+      "name": "Cross-Tenant JSON Report Prevention",
+      "passed": true,
+      "detail": "Status: 404"
+    },
+    {
+      "name": "Cross-Tenant CSV Report Prevention",
+      "passed": true,
+      "detail": "Status: 404"
+    }
+  ],
+  "RBAC": [
+    {
+      "name": "VIEWER Denied Target Creation",
+      "passed": true,
+      "detail": "Status: 403"
+    }
+  ],
+  "Forensics": [
+    {
+      "name": "Tamper Detection on Hash Chain Corruption",
+      "passed": true,
+      "detail": "Report status: INVALID, Reason: Cryptographic hash mismatch at sequence 0: stored 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', recomputed '05519044b14dbaa7d3b8f50b2d347d0ccc9220dba92cb1317e642696ae2eaf2b'. Event payload or hash has been tampered with."
+    }
+  ],
+  "Reporting": [
+    {
+      "name": "CSV Formula Injection (CWE-1236) Defense",
+      "passed": true,
+      "detail": "All malicious spreadsheet formula prefixes safely escaped"
+    },
+    {
+      "name": "PDF Generation Magic Byte",
+      "passed": true,
+      "detail": "Length: 6009 bytes"
+    },
+    {
+      "name": "PDF EOF Trailer",
+      "passed": true,
+      "detail": "Standard EOF present"
+    },
+    {
+      "name": "HTML Report Zero External CDN",
+      "passed": true,
+      "detail": "Air-gap friendly"
+    },
+    {
+      "name": "HTML Print Stylesheet Present",
+      "passed": true,
+      "detail": "Print styles defined"
+    }
+  ]
+}

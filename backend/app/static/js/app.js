@@ -172,10 +172,10 @@ const App = {
         assTable.innerHTML = summary.recent_assessments.map(a => `
           <tr>
             <td><strong>${this.escape(a.target_name)}</strong></td>
-            <td><span class="badge ${a.status === 'COMPLETED' ? 'badge-success' : 'badge-info'}">${a.status}</span></td>
-            <td>${a.passed_tests} / ${a.total_tests} passed</td>
-            <td><strong style="color: var(--accent-teal);">${a.risk_score.toFixed(1)}</strong></td>
-            <td><a href="#reports" onclick="App.selectAssessmentForReport('${a.id}')" class="btn btn-sm btn-primary">Report</a></td>
+            <td><span class="badge ${a.status === 'COMPLETED' ? 'badge-success' : 'badge-info'}">${this.escape(a.status)}</span></td>
+            <td>${Number(a.passed_tests)} / ${Number(a.total_tests)} passed</td>
+            <td><strong style="color: var(--accent-teal);">${Number(a.risk_score).toFixed(1)}</strong></td>
+            <td><a href="#reports" onclick="App.selectAssessmentForReport('${this.escape(a.id)}')" class="btn btn-sm btn-primary">Report</a></td>
           </tr>
         `).join('');
       }
@@ -187,10 +187,10 @@ const App = {
       } else {
         findTable.innerHTML = summary.recent_findings.map(f => `
           <tr>
-            <td><span class="badge badge-${f.severity.toLowerCase()}">${f.severity}</span></td>
+            <td><span class="badge badge-${this.escape(f.severity.toLowerCase())}">${this.escape(f.severity)}</span></td>
             <td><strong>${this.escape(f.title)}</strong></td>
-            <td><code>${f.category}</code></td>
-            <td>${(f.confidence * 100).toFixed(0)}%</td>
+            <td><code>${this.escape(f.category)}</code></td>
+            <td>${(Number(f.confidence) * 100).toFixed(0)}%</td>
           </tr>
         `).join('');
       }
@@ -210,12 +210,12 @@ const App = {
       tbody.innerHTML = targets.map(t => `
         <tr>
           <td><strong>${this.escape(t.name)}</strong></td>
-          <td><span class="badge badge-info">${t.target_type}</span></td>
+          <td><span class="badge badge-info">${this.escape(t.target_type)}</span></td>
           <td><code>${this.escape(t.endpoint_url)}</code></td>
-          <td>${t.max_rpm} RPM / ${t.timeout_seconds}s</td>
+          <td>${Number(t.max_rpm)} RPM / ${Number(t.timeout_seconds)}s</td>
           <td><span class="badge badge-success">AUTHORIZED</span></td>
           <td>
-            <button class="btn btn-sm btn-primary" onclick="App.openStartAssessmentModal('${t.id}')">Run Assessment</button>
+            <button class="btn btn-sm btn-primary" onclick="App.openStartAssessmentModal('${this.escape(t.id)}')">Run Assessment</button>
           </td>
         </tr>
       `).join('');
@@ -234,16 +234,16 @@ const App = {
       }
       tbody.innerHTML = assessments.map(a => `
         <tr>
-          <td><code>${a.id.substring(0, 8)}...</code></td>
-          <td><span class="badge ${a.status === 'COMPLETED' ? 'badge-success' : a.status === 'RUNNING' ? 'badge-info' : 'badge-critical'}">${a.status}</span></td>
-          <td>${a.passed_tests} / ${a.total_tests} (${a.failed_tests} failed)</td>
-          <td><strong>${a.risk_score.toFixed(1)}</strong></td>
+          <td><code>${this.escape(a.id.substring(0, 8))}...</code></td>
+          <td><span class="badge ${a.status === 'COMPLETED' ? 'badge-success' : a.status === 'RUNNING' ? 'badge-info' : 'badge-critical'}">${this.escape(a.status)}</span></td>
+          <td>${Number(a.passed_tests)} / ${Number(a.total_tests)} (${Number(a.failed_tests)} failed)</td>
+          <td><strong>${Number(a.risk_score).toFixed(1)}</strong></td>
           <td>${a.completed_at ? new Date(a.completed_at).toLocaleTimeString() : 'In Progress'}</td>
           <td>
             <div style="display: flex; gap: 6px;">
-              ${a.status === 'PENDING' ? `<button class="btn btn-sm btn-primary" onclick="App.startAssessment('${a.id}')">Start</button>` : ''}
-              <a href="#reports" onclick="App.selectAssessmentForReport('${a.id}')" class="btn btn-sm">Report</a>
-              <button class="btn btn-sm" onclick="App.viewForensics('${a.id}')">Ledger</button>
+              ${a.status === 'PENDING' ? `<button class="btn btn-sm btn-primary" onclick="App.startAssessment('${this.escape(a.id)}')">Start</button>` : ''}
+              <a href="#reports" onclick="App.selectAssessmentForReport('${this.escape(a.id)}')" class="btn btn-sm">Report</a>
+              <button class="btn btn-sm" onclick="App.viewForensics('${this.escape(a.id)}')">Ledger</button>
             </div>
           </td>
         </tr>
@@ -277,18 +277,18 @@ const App = {
         <div class="card" style="margin-bottom: 16px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
             <div style="display: flex; align-items: center; gap: 10px;">
-              <span class="badge badge-${f.severity.toLowerCase()}">${f.severity}</span>
+              <span class="badge badge-${this.escape(f.severity.toLowerCase())}">${this.escape(f.severity)}</span>
               <strong style="font-size: 16px; color: #ffffff;">${this.escape(f.title)}</strong>
             </div>
-            <code>${f.category}</code>
+            <code>${this.escape(f.category)}</code>
           </div>
-          <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 12px;">Forensic Hash Ref: <code>${f.forensic_hash_ref}</code></p>
+          <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 12px;">Forensic Hash Ref: <code>${this.escape(f.forensic_hash_ref)}</code></p>
           <div class="code-preview" style="margin-bottom: 12px;">${this.escape(f.evidence_excerpt)}</div>
           <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.2); padding: 10px 14px; border-radius: 6px; font-size: 13px; color: #a7f3d0;">
             <strong>Remediation:</strong> ${this.escape(f.remediation_text)}
           </div>
           <div style="margin-top: 12px; display: flex; justify-content: flex-end;">
-            <button class="btn btn-sm btn-primary" onclick="App.promptAdvisory('${f.id}')">Analyze with Gemini AI</button>
+            <button class="btn btn-sm btn-primary" onclick="App.promptAdvisory('${this.escape(f.id)}')">Analyze with Gemini AI</button>
           </div>
         </div>
       `).join('');
@@ -345,12 +345,12 @@ const App = {
       list.innerHTML = traces.map(t => `
         <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; margin-bottom: 10px;">
           <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
-            <strong style="color: var(--accent-teal);">Block #${t.sequence_index} — ${t.event_type}</strong>
+            <strong style="color: var(--accent-teal);">Block #${Number(t.sequence_index)} — ${this.escape(t.event_type)}</strong>
             <span style="font-size: 11px; color: var(--text-dim);">${new Date(t.timestamp).toLocaleTimeString()}</span>
           </div>
           <div style="font-family: var(--font-mono); font-size: 11px; color: var(--text-muted);">
-            <div>Hash: <span style="color: #38bdf8;">${t.current_hash}</span></div>
-            <div>Prev: <span style="color: var(--text-dim);">${t.prev_hash}</span></div>
+            <div>Hash: <span style="color: #38bdf8;">${this.escape(t.current_hash)}</span></div>
+            <div>Prev: <span style="color: var(--text-dim);">${this.escape(t.prev_hash)}</span></div>
           </div>
         </div>
       `).join('');
@@ -452,12 +452,13 @@ const App = {
   },
 
   escape(str) {
-    if (!str) return '';
+    if (str === null || str === undefined) return '';
     return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   },
 
   // Workflows

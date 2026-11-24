@@ -27,6 +27,13 @@ class Settings(BaseSettings):
     APP_VERSION: str = "0.1.0"
     HOST: str = "127.0.0.1"
     PORT: int = 8000
+    CORS_ALLOWED_ORIGINS: list[str] = [
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
+    SECURE_HSTS_ENABLED: bool = True
 
     # Persistence
     DATABASE_URL: str = "sqlite+aiosqlite:///./data/llmshield.db"
