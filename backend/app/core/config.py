@@ -88,16 +88,18 @@ class Settings(BaseSettings):
     @field_validator("DATABASE_SYNC_URL", mode="before")
     @classmethod
     def assemble_sync_db_url(cls, v: str | None, info) -> str:
-        """Ensure sync database URL is derived if not explicitly set."""
-        if v:
-            return v
+        """Ensure sync database URL is derived from DATABASE_URL if not explicitly set."""
         data = info.data
         async_url = data.get("DATABASE_URL", "sqlite+aiosqlite:///./data/llmshield.db")
+        if v and v != "sqlite:///./data/llmshield.db":
+            return v
         if "sqlite+aiosqlite:" in async_url:
             return async_url.replace("sqlite+aiosqlite:", "sqlite:")
         if "postgresql+asyncpg:" in async_url:
-            return async_url.replace("postgresql+asyncpg:", "postgresql+psycopg:")
-        return async_url
+            return async_url.replace("postgresql+asyncpg:", "postgresql+psycopg2:")
+        if "postgresql" in async_url:
+            return async_url
+        return v or "sqlite:///./data/llmshield.db"
 
     @property
     def is_sqlite(self) -> bool:

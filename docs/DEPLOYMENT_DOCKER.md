@@ -2,200 +2,222 @@
 
 ## 1. Overview
 
-LLMShield provides production-ready containerization for standalone or organization-wide deployment. The containerized deployment packages the FastAPI backend, integrated single-page frontend, deterministic testing engine, and persistence layers into a secure, minimal container image.
+LLMShield provides production-ready containerization for standalone, team, and organization-wide deployments. The containerized deployment packages the FastAPI backend, integrated single-page frontend, deterministic testing engine, and persistence layers into a secure, minimal container image.
 
 ---
 
-## 2. Container Architecture
+## 2. Multi-Container Production Architecture
+
+The enterprise deployment uses Docker Compose (`compose.yaml`) to coordinate three hardened services:
 
 ```
-+-------------------------------------------------------------------------+
-| Host OS (Linux / Windows / macOS)                                       |
-|                                                                         |
-|  +-------------------------------------------------------------------+  |
-|  | Container Engine (Docker / Podman)                                |  |
-|  |                                                                   |  |
-|  |  +-------------------------------------------------------------+  |  |
-|  |  | llmshield-app (Unprivileged user: llmshield UID 10001)       |  |  |
-|  |  |                                                             |  |  |
-|  |  |  +---------------------+       +-------------------------+  |  |  |
-|  |  |  | FastAPI & Engine    | <---> | SQLite WAL (or Postgres)|  |  |  |
-|  |  |  +---------------------+       +-------------------------+  |  |  |
-|  |  |            ^                                                |  |  |
-|  |  |            | Serves SPA                                     |  |  |
-|  |  |  +---------------------+                                    |  |  |
-|  |  |  | Static Frontend     |                                    |  |  |
-|  |  |  +---------------------+                                    |  |  |
-|  |  +-------------------------------------------------------------+  |  |
-|  |               |                                                   |  |
-|  |               v Port 8000 (HTTP / Ingress Reverse Proxy)          |  |
-|  +-------------------------------------------------------------------+  |
-|                  |                                                      |
-|                  v Volume Mount: /app/data <--> host_volume/data        |
-+-------------------------------------------------------------------------+
++---------------------------------------------------------------------------------------+
+| Host OS (Linux / Windows WSL2)                                                        |
+|                                                                                       |
+|  +---------------------------------------------------------------------------------+  |
+|  | Bridge Network: internal-net (isolated, internal: true)                         |  |
+|  |                                                                                 |  |
+|  |  +--------------------------+       +-------------------+                       |  |
+|  |  | llmshield-db             |       | llmshield-redis   |                       |  |
+|  |  | (PostgreSQL 16 Alpine)   |       | (Redis 7 Alpine)  |                       |  |
+|  |  | Internal port: 5432      |       | Internal port: 6379|                      |  |
+|  |  +--------------------------+       +-------------------+                       |  |
+|  |               ^                               ^                                 |  |
+|  |               |                               |                                 |  |
+|  |  +------------------------------------------------------+                       |  |
+|  |  | llmshield-api (FastAPI + Gunicorn / Uvicorn)          |                       |  |
+|  |  | - Unprivileged User: llmshield (UID 10001:10001)     |                       |  |
+|  |  | - Read-Only Root Filesystem (read_only: true)         |                       |  |
+|  |  | - Stripped Capabilities (cap_drop: [ALL])            |                       |  |
+|  |  | - Security Opt: no-new-privileges: true              |                       |  |
+|  |  | - Tmpfs: /tmp (64M, noexec, nosuid)                  |                       |  |
+|  |  | - Persistent Volumes: keys_data, evidence_data        |                       |  |
+|  |  +------------------------------------------------------+                       |  |
+|  |               |                                                                 |  |
+|  +---------------|-----------------------------------------------------------------+  |
+|                  |                                                                    |
+|                  v Port 8000 (0.0.0.0:8000 or 127.0.0.1:8000)                        |
+|             Host Gateway / Reverse Proxy (TLS Termination)                            |
++---------------------------------------------------------------------------------------+
 ```
 
 ### Key Security Characteristics:
 - **Least Privilege User:** Runs as non-root user `llmshield` (UID `10001`, GID `10001`).
 - **Capability Dropping:** Drops all Linux kernel capabilities (`cap_drop: [ALL]`).
-- **Filesystem Protection:** Application code is read-only; write permissions are restricted exclusively to `/app/data` and `/tmp`.
-- **Zero Public Exposure of Database:** SQLite file resides within the mounted volume; if using PostgreSQL, database port is not bound to host interfaces.
-- **SSRF Hardening:** Docker bridge network prevents unauthorized access to internal host services through adapter URL validation.
+- **Filesystem Immutability:** Application code and container root are mounted strictly read-only (`read_only: true`).
+- **Tmpfs Hardening:** Ephemeral paths (`/tmp`, `/run`) are mounted with `noexec` and `nosuid` flags.
+- **Zero Host Exposure of Datastores:** Neither PostgreSQL (5432) nor Redis (6379) publishes host ports; access is restricted to the internal Docker network.
+- **SSRF Hardening:** Dedicated network isolation prevents testing target SSRF attacks against host infrastructure.
 
 ---
 
-## 3. Dockerfile Specification
+## 3. Dockerfile Architecture
 
-The production Dockerfile uses Python 3.11/3.12 slim Debian base:
-
-```dockerfile
-# Multi-stage or lean security-hardened Dockerfile
-FROM python:3.11-slim-bookworm AS base
-
-# Prevent Python from writing .pyc files and enable unbuffered logging
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    DEBIAN_FRONTEND=noninteractive
-
-WORKDIR /app
-
-# Install security updates and minimal build tools
-RUN apt-get update && \
-    apt-get upgrade -y && \
-    apt-get install -y --no-install-recommends \
-        curl \
-        ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
-# Create non-root system group and user
-RUN groupadd -g 10001 llmshield && \
-    useradd -u 10001 -g llmshield -s /bin/false -M -d /app llmshield
-
-# Install python dependencies
-COPY pyproject.toml /app/
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
-    pip install --no-cache-dir .
-
-# Copy application source code
-COPY backend /app/backend
-COPY frontend /app/frontend
-COPY scripts /app/scripts
-COPY alembic.ini /app/alembic.ini
-
-# Create data directories with correct ownership
-RUN mkdir -p /app/data /app/data/keys /app/data/backups /app/data/logs && \
-    chown -R llmshield:llmshield /app/data && \
-    chmod 700 /app/data /app/data/keys /app/data/backups
-
-# Switch to unprivileged user
-USER 10001:10001
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD curl -f http://127.0.0.1:8000/api/v1/system/health || exit 1
-
-EXPOSE 8000
-
-# Entrypoint initializes database migrations and launches uvicorn
-CMD ["python", "-m", "uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
-```
+The production Dockerfile employs a multi-stage, hardened build based on `python:3.13-slim`:
+- **Builder Stage:** Compiles binary extensions with required headers.
+- **Final Runtime Stage:** Minimal slim base image containing only required shared libraries (`libpq5`).
+- Non-root user `llmshield` (`10001:10001`).
+- Multi-worker entrypoint with database auto-migration and Ed25519 platform key seeding.
 
 ---
 
-## 4. Docker Compose Deployment
-
-A hardened `docker-compose.yml` configuration:
+## 4. Production Compose Configuration (`compose.yaml`)
 
 ```yaml
-version: "3.8"
-
 services:
-  llmshield:
+  llmshield-api:
+    container_name: llmshield-api
     build:
       context: .
       dockerfile: Dockerfile
-    image: llmshield:0.1.0
-    container_name: llmshield-app
     restart: unless-stopped
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-llmshield}:${POSTGRES_PASSWORD:-llmshield_secure_pass}@llmshield-db:5432/${POSTGRES_DB:-llmshield}
+      - DATABASE_SYNC_URL=postgresql+psycopg2://${POSTGRES_USER:-llmshield}:${POSTGRES_PASSWORD:-llmshield_secure_pass}@llmshield-db:5432/${POSTGRES_DB:-llmshield}
+      - SECRET_KEY=${SECRET_KEY:-change_me_super_secret_enterprise_jwt_key_32bytes}
+      - SIGNING_KEY_PATH=/app/data/keys/ed25519_platform.pem
+      - DEBUG=${DEBUG:-false}
+      - APP_ENV=${APP_ENV:-production}
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    ports:
-      - "127.0.0.1:8000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /run:rw,noexec,nosuid,size=16m
     volumes:
-      - llmshield-data:/app/data
+      - evidence_data:/app/data/evidence
+      - keys_data:/app/data/keys
+    networks:
+      - internal-net
+      - egress-net
+    depends_on:
+      llmshield-db:
+        condition: service_healthy
+      llmshield-redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+
+  llmshield-db:
+    container_name: llmshield-db
+    image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      - ENVIRONMENT=production
-      - HOST=0.0.0.0
-      - PORT=8000
-      - SECRET_KEY=${SECRET_KEY}
-      - DATABASE_URL=sqlite+aiosqlite:////app/data/llmshield.db
-      - LOG_LEVEL=INFO
-      - LOG_FILE=/app/data/logs/llmshield.log
-      - RATE_LIMIT_ENABLED=true
-      - RATE_LIMIT_AUTH_PER_MINUTE=20
-      - RATE_LIMIT_SCANS_PER_MINUTE=30
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
-      - CORS_ORIGINS=["http://127.0.0.1:8000","http://localhost:8000"]
+      POSTGRES_USER: ${POSTGRES_USER:-llmshield}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-llmshield_secure_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-llmshield}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal-net
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/api/v1/system/health"]
-      interval: 30s
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-llmshield} -d ${POSTGRES_DB:-llmshield}"]
+      interval: 10s
       timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  llmshield-redis:
+    container_name: llmshield-redis
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-redis_secure_pass}", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - internal-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-redis_secure_pass}", "ping"]
+      interval: 10s
+      timeout: 3s
       retries: 3
-      start_period: 15s
+      start_period: 5s
 
 volumes:
-  llmshield-data:
-    driver: local
+  postgres_data:
+  redis_data:
+  evidence_data:
+  keys_data:
+
+networks:
+  internal-net:
+    driver: bridge
+    internal: true
+  egress-net:
+    driver: bridge
 ```
 
 ---
 
 ## 5. Deployment Step-by-Step
 
-### 5.1 Prepare Environment Variables
-Create `.env.docker` on the host:
+### 5.1 Configure Environment Variables
+Generate high-entropy credentials:
 ```bash
-# Generate high-entropy 256-bit secret key
-SECRET_KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
-cat <<EOF > .env.docker
-SECRET_KEY=${SECRET_KEY}
-ENVIRONMENT=production
-LOG_LEVEL=INFO
-GEMINI_API_KEY=
-EOF
-chmod 600 .env.docker
+SECRET_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+POSTGRES_PASSWORD=$(python -c "import secrets; print(secrets.token_urlsafe(24))")
+REDIS_PASSWORD=$(python -c "import secrets; print(secrets.token_urlsafe(24))")
 ```
 
-### 5.2 Build and Start Container
-```bash
-docker compose --env-file .env.docker up -d --build
+Create `.env`:
+```ini
+API_PORT=8000
+SECRET_KEY=<your_generated_secret_key>
+POSTGRES_USER=llmshield
+POSTGRES_PASSWORD=<your_generated_postgres_password>
+POSTGRES_DB=llmshield
+REDIS_PASSWORD=<your_generated_redis_password>
+APP_ENV=production
+DEBUG=false
 ```
 
-### 5.3 Verify Container Health
+### 5.2 Build and Start the Stack
 ```bash
+docker compose up -d --build
+```
+
+### 5.3 Verify Stack Status and Probes
+```bash
+# Check container status
 docker compose ps
-docker compose logs -f llmshield
-curl -i http://127.0.0.1:8000/api/v1/system/health
-```
 
-### 5.4 Execute Database Backups in Container
-To trigger a consistent online SQLite backup inside the running container:
-```bash
-docker compose exec llmshield python scripts/db_admin.py backup --output /app/data/backups/
-```
+# Verify liveness
+curl -s http://127.0.0.1:8000/health
 
-To copy backups from container volume to host storage:
-```bash
-docker compose cp llmshield:/app/data/backups/ ./host_backups/
+# Verify database readiness
+curl -s http://127.0.0.1:8000/readiness
+
+# Run automated end-to-end integration verification
+python scripts/verify_docker_e2e.py
 ```
 
 ---
 
-## 6. Reverse Proxy Configuration (Nginx / Caddy)
+## 6. Maintenance & Operational Procedures
 
-For enterprise TLS termination, place Nginx in front of LLMShield:
+| Task | Command |
+| :--- | :--- |
+| **View Live Logs** | `docker compose logs -f llmshield-api` |
+| **Inspect System Diagnostics** | `docker compose exec llmshield-api python scripts/diagnose.py` |
+| **Run Database Migrations** | `docker compose exec llmshield-api alembic upgrade head` |
+| **Restart Stack** | `docker compose restart` |
+| **Graceful Shutdown** | `docker compose stop` |
+| **Tear Down (Preserving Data)** | `docker compose down` |
+| **Check Resource Utilization** | `docker stats --no-stream` |
+
+---
+
+## 7. Reverse Proxy TLS Termination (Nginx Example)
 
 ```nginx
 server {
@@ -207,11 +229,9 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_ciphers HIGH:!aNULL:!MD5;
 
-    # Security Headers
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self';" always;
 
     location / {
         proxy_pass http://127.0.0.1:8000;
@@ -219,25 +239,6 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-
-        # WebSocket support (for live scan progress updates)
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_read_timeout 300s;
     }
 }
 ```
-
----
-
-## 7. Container Lifecycle & Maintenance
-
-| Action | Command |
-|---|---|
-| View real-time logs | `docker compose logs -f` |
-| Run operational diagnostics | `docker compose exec llmshield python scripts/diagnose.py` |
-| Run database migrations | `docker compose exec llmshield alembic upgrade head` |
-| Stop container gracefully | `docker compose down` |
-| Restart container | `docker compose restart llmshield` |
-| Inspect resource usage | `docker stats llmshield-app` |

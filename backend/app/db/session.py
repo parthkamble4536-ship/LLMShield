@@ -108,23 +108,30 @@ def get_sync_db() -> Generator[Session, None, None]:
         session.close()
 
 
-# Async engine (used by FastAPI routes and async task runner)
-async_engine = create_async_engine(
-    settings.DATABASE_URL,
-    echo=settings.DB_ECHO,
-    future=True,
-)
-
-AsyncSessionLocal = async_sessionmaker(
-    bind=async_engine,
-    class_=AsyncSession,
-    autocommit=False,
-    autoflush=False,
-    expire_on_commit=False,
-)
+# Async engine (initialized when an asynchronous driver is present, e.g. aiosqlite or asyncpg)
+if any(driver in settings.DATABASE_URL for driver in ["+aiosqlite", "+asyncpg"]):
+    async_engine = create_async_engine(
+        settings.DATABASE_URL,
+        echo=settings.DB_ECHO,
+        future=True,
+    )
+    AsyncSessionLocal = async_sessionmaker(
+        bind=async_engine,
+        class_=AsyncSession,
+        autocommit=False,
+        autoflush=False,
+        expire_on_commit=False,
+    )
+else:
+    async_engine = None
+    AsyncSessionLocal = None
 
 
 async def get_async_db():
     """Dependency providing an async database session."""
+    if AsyncSessionLocal is None:
+        raise RuntimeError(
+            "Async database session is only available with an async driver (e.g., sqlite+aiosqlite or postgresql+asyncpg)."
+        )
     async with AsyncSessionLocal() as session:
         yield session

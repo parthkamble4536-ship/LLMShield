@@ -12,6 +12,7 @@ services:
       - "${API_PORT:-8000}:8000"
     environment:
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-llmshield}:${POSTGRES_PASSWORD:-llmshield_secure_pass}@llmshield-db:5432/${POSTGRES_DB:-llmshield}
+      - DATABASE_SYNC_URL=postgresql+psycopg2://${POSTGRES_USER:-llmshield}:${POSTGRES_PASSWORD:-llmshield_secure_pass}@llmshield-db:5432/${POSTGRES_DB:-llmshield}
       - SECRET_KEY=${SECRET_KEY:-change_me_super_secret_enterprise_jwt_key_32bytes}
       - SIGNING_KEY_PATH=/app/data/keys/ed25519_platform.pem
       - DEBUG=${DEBUG:-false}
