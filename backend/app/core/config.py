@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     APP_VERSION: str = "0.1.0"
     HOST: str = "127.0.0.1"
     PORT: int = 8000
+    LOG_LEVEL: str = "INFO"
+    LOG_FILE: str = Field(default="", description="Optional path to persistent rotating log file.")
     CORS_ALLOWED_ORIGINS: list[str] = [
         "http://localhost:8000",
         "http://127.0.0.1:8000",
