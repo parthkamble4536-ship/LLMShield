@@ -1,19 +1,20 @@
 # Project Status — LLMShield
 **Enterprise AI Security Testing & Red Teaming Platform**
-*Last Updated: 2026-11-25 | Milestone: Phase 10 Stage 1 Windows Docker Deployment & Runtime Verification Completed*
+*Last Updated: 2026-11-25 | Milestone: Phase 10 Stage 2 Native Linux & Kali Deployment Readiness Completed*
 
 ---
 
 ## 1. Project Health & Workspace Verification
 
-- **Current Milestone:** **Phase 10 — Stage 1: Windows Docker Deployment, Runtime Integration, Persistence & Production Verification** (COMPLETED & VERIFIED)
-- **Overall Status:** **STAGE 1 COMPLETE — READY FOR STAGE 2 (KALI LINUX DEFERRED TESTING ON DEDICATED HARDWARE)**
+- **Current Milestone:** **Phase 10 — Stage 2: Native Linux/Kali Deployment Readiness, Compatibility Engineering, Installation Hardening & Automated Verification** (COMPLETED & VERIFIED)
+- **Overall Status:** **STAGE 2 COMPLETE — READY FOR PHYSICAL KALI VERIFICATION ON DEDICATED HARDWARE**
 - **Authorized Workspace:** `D:\Projects\LLMShield`
 - **Isolation Confirmation:** **100% Isolated.** Sibling projects (`TriageHound`, `AEGIS-Recon`, `ForenSight`) remain completely untouched and outside working scope.
 - **Git Repository:** Branch `main`, commits preserved.
 - **Docker Environment:** Windows Docker Desktop 4.100.1, Engine 29.9.3, WSL2 backend, context `desktop-linux`. Docker storage strictly maintained on `D:\DockerDesktopStorage\DockerDesktopWSL`.
-- **Test Metrics:** **237 automated tests passed in 100.20s with 88% overall statement coverage**. Zero regressions.
+- **Test Metrics:** **248 automated tests passed in 126.60s with 88% overall statement coverage**. Zero regressions (+11 new Stage 2 tests).
 - **Docker E2E Metrics:** **100% pass rate (13/13 workflows)** executed against live Docker deployment via `scripts/verify_docker_e2e.py`.
+- **Linux Compatibility:** Real Linux GNU Bash syntax parsing (`bash -n`) verified inside Linux container; all scripts in `scripts/linux/` conform to strict error handling.
 
 ---
 
@@ -33,7 +34,7 @@
 | **Phase 8** | Security Hardening & Penetration Testing | **COMPLETED** | HTTP security headers (CSP, HSTS, X-Frame-Options, nosniff), strict CORS origin whitelisting, frontend safe DOM escaping, 28-scenario penetration test suite (`tests/security/test_penetration.py`), container security verification, 28 new tests (**215 total tests passing, 91% coverage**). |
 | **Phase 9** | Release Packaging, Distribution & Documentation | **COMPLETED** | Unified `pyproject.toml` supporting Python 3.11–3.13, CLI entrypoint `llmshield`, automated packager (`scripts/package_release.py`) creating clean `.tar.gz` and `.zip` with SHA-256 manifests, first-run setup runner (`setup_runner.py`), online SQLite WAL backup/recovery engine (`recovery.py`) with safety snapshots, operational diagnostics (`diagnostics.py`), CycloneDX v1.5 SBOM (`sbom.json`, 36 components), license audit (`THIRD_PARTY_LICENSES.md`), Windows & Kali lifecycle scripts, 12 technical guides in `docs/`, 22 new release tests (**237 total tests passing, 88% coverage**), 10 Phase 9 audit reports. |
 | **Phase 10 (Stage 1)** | Windows Docker Runtime & Production Verification | **COMPLETED** | Verified Windows Docker Desktop (WSL2), preserved storage on `D:\`, built minimal hardened image (`python:3.13-slim`, 101 MB content), orchestrated `llmshield-api`, `llmshield-db` (Postgres 16), and `llmshield-redis` (Redis 7), verified `/health` & `/readiness`, verified PostgreSQL and Redis persistence across cold shutdowns, verified isolated internal network with zero host leakage for datastores, passed 100% of live E2E workflows via `verify_docker_e2e.py`, verified non-root (UID 10001), `read_only: true`, `cap_drop: [ALL]`, and tested failure recovery drills. (237 regression tests passing, 12 Stage 1 audit reports). |
-| **Phase 10 (Stage 2)** | Native Kali Linux Installation & Lifecycle | *PENDING* | Deferred until developer boots dedicated Kali machine and clones repository. |
+| **Phase 10 (Stage 2)** | Native Linux & Kali Deployment Readiness | **COMPLETED** | Hardened complete Linux script suite (`install.sh`, `start.sh`, `stop.sh`, `diagnose.sh`, `backup.sh`, `restore.sh`), verified PEP 668 compliance, GNU Bash syntax verified in container (`bash -n`), added 11 new tests in `tests/release/test_linux_readiness.py` (**248 total tests passing, 88% coverage**), authored `docs/KALI_LINUX_DEPLOYMENT.md` and `docs/KALI_NATIVE_VERIFICATION_CHECKLIST.md` (19 checks). Native Kali physical testing deferred. |
 
 ---
 
@@ -413,3 +414,38 @@
    - Updated `docs/DEPLOYMENT_DOCKER.md` reflecting production multi-container setup.
    - Created 12 audit reports in `audit/phase-10-stage-1/` including master deliverable `PHASE_10_STAGE_1_COMPLETION_REPORT.md`.
    - Recorded: **Kali native Linux verification: PENDING — deferred until the developer boots the separate Kali Linux machine and clones the repository.**
+
+---
+
+## 10. Phase 10 Stage 2 Implementation Summary
+
+### Verified Components & Engineering Milestones:
+
+1. **Linux Lifecycle & Management Scripts Hardening (`scripts/linux/`):**
+   - `install.sh`: Prerequisite detection (`python3`, `python3-venv`, disk space), PEP 668 compliant virtual environment initialization, toolchain upgrades (`pip`, `setuptools`, `wheel`), `--dev` flag support, and POSIX permission enforcement (`0700` on data/keys, `0600` on secrets/db).
+   - `start.sh`: Defensive directory creation (`data/logs`), socket conflict detection, `--daemon` background mode with 2-second liveliness verification and PID tracking (`data/llmshield.pid`).
+   - `stop.sh`: Verified application-specific process tracking via `/proc/$PID/cmdline`, graceful `SIGTERM` loop with 10s timeout, escalation to `SIGKILL` only if unresponsive, clean PID file unlinking.
+   - `diagnose.sh`: Native host inspections (OS, kernel, architecture, disk utilization, POSIX permissions, daemon status) combined with core application diagnostics.
+   - `backup.sh`: Atomic online SQLite backups with `0600` permission enforcement.
+   - `restore.sh`: Guarded disaster recovery script featuring backup pre-verification, interactive confirmation prompts, automatic pre-restore safety snapshots, and database permission hardening.
+
+2. **Automated Testing & Containerized Linux Syntax Verification:**
+   - Real Linux GNU Bash syntax check (`bash -n`) executed inside a Linux container (`python:3.13-slim`): 100% valid syntax across all scripts.
+   - Developed 11 new automated tests in `tests/release/test_linux_readiness.py`:
+     - Script existence, shebangs, and strict mode (`set -euo pipefail`).
+     - Installation, lifecycle, diagnostic, and restore script safeguards.
+     - Directory and environment file initialization idempotency in isolated test fixtures.
+     - Isolated database backup, integrity verification, tamper rejection, and safe restoration cycle.
+     - Diagnostic secret sanitization integrity.
+   - Complete project test suite: **248 passed, 0 failed in 126.60s (100% pass rate)**.
+   - Statement coverage: **88%** maintained across 5,379 statements.
+
+3. **Cross-Platform Regression & Docker Preservation:**
+   - `compose.yaml` and multi-container Docker configuration preserved (`DOCKER COMPOSE CONFIG VALID`).
+   - Single shared codebase invariant maintained across Windows and Linux.
+
+4. **Production Documentation & Verification Runbook:**
+   - Authored `docs/KALI_LINUX_DEPLOYMENT.md` (comprehensive 20-point guide including systemd unit).
+   - Authored `docs/KALI_NATIVE_VERIFICATION_CHECKLIST.md` (actionable 19-check verification runbook).
+   - Created 12 audit reports in `audit/phase-10-stage-2/`.
+   - Recorded: **Native Kali physical verification: PENDING — deferred until the developer boots the separate Kali Linux machine and clones the repository.**

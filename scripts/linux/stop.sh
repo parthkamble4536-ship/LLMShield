@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Stops running LLMShield background process on Linux / Kali
+# Safely terminates tracked PID with graceful SIGTERM and timeout escalation
 # ==============================================================================
 
 set -euo pipefail
@@ -10,25 +11,62 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 cd "${REPO_ROOT}"
 
 PID_FILE="${REPO_ROOT}/data/llmshield.pid"
+PORT="${PORT:-8000}"
+
+# Function to check whether PID belongs to LLMShield / uvicorn / python
+is_llmshield_process() {
+    local pid="$1"
+    if [ -d "/proc/${pid}" ] && [ -r "/proc/${pid}/cmdline" ]; then
+        local cmdline
+        cmdline="$(tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null || true)"
+        if [[ "${cmdline}" =~ "backend.app.main:app" ]] || [[ "${cmdline}" =~ "uvicorn" ]] || [[ "${cmdline}" =~ "llmshield" ]]; then
+            return 0
+        fi
+    fi
+    # Fallback using ps
+    if command -v ps &>/dev/null; then
+        local ps_out
+        ps_out="$(ps -p "${pid}" -o args= 2>/dev/null || true)"
+        if [[ "${ps_out}" =~ "backend.app.main" ]] || [[ "${ps_out}" =~ "uvicorn" ]] || [[ "${ps_out}" =~ "llmshield" ]]; then
+            return 0
+        fi
+    fi
+    return 1
+}
 
 if [ -f "${PID_FILE}" ]; then
-    PID="$(cat "${PID_FILE}")"
-    if kill -0 "${PID}" 2>/dev/null; then
-        echo "Stopping LLMShield server (PID ${PID})..."
-        kill -TERM "${PID}"
-        rm -f "${PID_FILE}"
-        echo "Server stopped."
-        exit 0
+    PID="$(cat "${PID_FILE}" 2>/dev/null || true)"
+    if [ -n "${PID}" ] && kill -0 "${PID}" 2>/dev/null; then
+        if is_llmshield_process "${PID}" || [ ! -d "/proc/${PID}" ]; then
+            echo -e "\033[1;36m[*] Stopping LLMShield server (PID: ${PID})...\033[0m"
+            kill -TERM "${PID}" 2>/dev/null || true
+
+            # Graceful termination loop (up to 10 seconds)
+            WAITED=0
+            TIMEOUT=10
+            while kill -0 "${PID}" 2>/dev/null && [ "${WAITED}" -lt "${TIMEOUT}" ]; do
+                sleep 1
+                WAITED=$((WAITED + 1))
+            done
+
+            if kill -0 "${PID}" 2>/dev/null; then
+                echo -e "\033[1;33m[!] Process did not terminate gracefully within ${TIMEOUT}s; escalating to SIGKILL...\033[0m"
+                kill -KILL "${PID}" 2>/dev/null || true
+                sleep 1
+            fi
+
+            rm -f "${PID_FILE}"
+            echo -e "\033[1;32m[+] LLMShield server stopped successfully.\033[0m"
+            exit 0
+        else
+            echo -e "\033[1;33m[!] Warning: PID ${PID} in ${PID_FILE} does not appear to be LLMShield. Skipping kill.\033[0m" >&2
+            rm -f "${PID_FILE}"
+        fi
     else
-        echo "Stale PID file found. Removing."
+        echo -e "\033[1;33m[!] Stale PID file found (${PID_FILE}). Removing.\033[0m"
         rm -f "${PID_FILE}"
     fi
 fi
 
-# Fallback: check port 8000
-PORT="${PORT:-8000}"
-if command -v fuser &>/dev/null; then
-    fuser -k "${PORT}/tcp" 2>/dev/null || true
-fi
-
-echo "LLMShield server stopped."
+echo -e "\033[1;32m[+] No active LLMShield daemon process found.\033[0m"
+exit 0
