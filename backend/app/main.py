@@ -35,7 +35,10 @@ from backend.app.core.exceptions import (
 )
 from backend.app.core.logging import logger
 from backend.app.db.session import SyncSessionLocal, init_sqlite_file_database
-from backend.app.services.organization_service import seed_system_roles_and_permissions
+from backend.app.services.organization_service import (
+    seed_system_roles_and_permissions,
+    seed_default_users_and_organization,
+)
 
 
 @asynccontextmanager
@@ -52,15 +55,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     pub_hex = public_key_to_hex(signing_key.public_key())
     logger.info(f"Platform signing key verified. Public key hex: {pub_hex}")
 
-    # 3. Seed default system roles and permissions
+    # 3. Seed default system roles, default organization, and RBAC test accounts
     session = SyncSessionLocal()
     try:
         seed_system_roles_and_permissions(session)
+        seed_default_users_and_organization(session)
         session.commit()
-        logger.info("System RBAC roles and permissions seeded successfully.")
+        logger.info("System RBAC roles, default organization, and pre-seeded users verified.")
     except Exception as e:
         session.rollback()
-        logger.error(f"Failed to seed system roles and permissions: {e}", exc_info=True)
+        logger.error(f"Failed to seed system roles, default organization, and users: {e}", exc_info=True)
     finally:
         session.close()
 

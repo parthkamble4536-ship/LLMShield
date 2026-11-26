@@ -63,6 +63,71 @@ def seed_system_roles_and_permissions(session: Session) -> None:
             session.flush()
 
 
+def seed_default_users_and_organization(session: Session) -> None:
+    """Idempotently seed the default organization and pre-seeded RBAC operator accounts."""
+    from backend.app.core.security import hash_password
+
+    # 1. Ensure system roles exist
+    seed_system_roles_and_permissions(session)
+
+    # 2. Seed Default Organization
+    default_org = session.query(Organization).filter_by(slug="default-org").first()
+    if not default_org:
+        default_org = Organization(name="Default Organization", slug="default-org", is_active=True)
+        session.add(default_org)
+        session.flush()
+
+    # 3. Pre-configured RBAC system accounts for instant operator role switching
+    seed_accounts = [
+        {
+            "username": "admin",
+            "email": "admin@llmshield.ai",
+            "password": "AdminPass123!",
+            "role": "ORG_ADMIN",
+        },
+        {
+            "username": "lead",
+            "email": "lead@llmshield.ai",
+            "password": "LeadPass123!",
+            "role": "SECURITY_LEAD",
+        },
+        {
+            "username": "auditor",
+            "email": "auditor@llmshield.ai",
+            "password": "AuditorPass123!",
+            "role": "AUDITOR",
+        },
+    ]
+
+    for acc in seed_accounts:
+        user = session.query(User).filter_by(email=acc["email"]).first()
+        if not user:
+            user = User(
+                username=acc["username"],
+                email=acc["email"],
+                password_hash=hash_password(acc["password"]),
+                is_active=True,
+            )
+            session.add(user)
+            session.flush()
+
+        role = session.query(Role).filter_by(name=acc["role"]).first()
+        if role and default_org:
+            membership = (
+                session.query(OrganizationMembership)
+                .filter_by(org_id=default_org.id, user_id=user.id)
+                .first()
+            )
+            if not membership:
+                membership = OrganizationMembership(
+                    org_id=default_org.id,
+                    user_id=user.id,
+                    role_id=role.id,
+                )
+                session.add(membership)
+                session.flush()
+
+
 def create_organization(session: Session, name: str, slug: str, creator: User) -> Organization:
     """Create a new tenant organization and assign the creator as ORG_ADMIN."""
     existing = session.query(Organization).filter_by(slug=slug).first()

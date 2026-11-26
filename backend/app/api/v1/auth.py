@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_current_user, get_db
 from backend.app.core.config import settings
-from backend.app.db.models.tenant import User
+from backend.app.db.models.tenant import OrganizationMembership, User
 from backend.app.schemas.auth import (
     TokenResponse,
     UserLoginRequest,
@@ -53,10 +53,25 @@ def login(
         username_or_email=payload.username_or_email,
         password=payload.password,
     )
+    membership = (
+        session.query(OrganizationMembership)
+        .filter_by(user_id=user.id)
+        .first()
+    )
+    user_resp = UserResponse(
+        id=user.id,
+        username=user.username,
+        email=user.email,
+        is_active=user.is_active,
+        created_at=user.created_at,
+        role=membership.role_name if membership else "ORG_ADMIN",
+        default_org_id=membership.org_id if membership else None,
+    )
     return TokenResponse(
         access_token=token,
         token_type="bearer",
         expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        user=user_resp,
     )
 
 
@@ -67,6 +82,20 @@ def login(
 )
 def get_current_user_profile(
     current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_db),
 ) -> UserResponse:
     """Return the profile of the currently authenticated user."""
-    return UserResponse.model_validate(current_user)
+    membership = (
+        session.query(OrganizationMembership)
+        .filter_by(user_id=current_user.id)
+        .first()
+    )
+    return UserResponse(
+        id=current_user.id,
+        username=current_user.username,
+        email=current_user.email,
+        is_active=current_user.is_active,
+        created_at=current_user.created_at,
+        role=membership.role_name if membership else "ORG_ADMIN",
+        default_org_id=membership.org_id if membership else None,
+    )

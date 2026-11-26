@@ -11,7 +11,12 @@
     <!-- Sidebar -->
     <aside class="sidebar">
       <div class="sidebar-header">
-        <div class="logo-icon">🛡️</div>
+        <div class="logo-icon" title="LLMShield Security Core">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
         <div>
           <span class="logo-text">LLMShield</span>
           <span class="logo-version">v0.7.0</span>
@@ -79,9 +84,14 @@
           <h1 class="page-title" id="pageTitle">Executive Posture & System Overview</h1>
         </div>
         <div class="header-right">
-          <select id="orgSelector" class="org-selector">
-            <option value="">Default Organization</option>
-          </select>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <select id="orgSelector" class="org-selector">
+              <option value="">Default Organization</option>
+            </select>
+            <button class="btn btn-sm" onclick="App.openModal('createOrgModal')" title="Create or Provision Organization" style="padding: 6px 12px; font-size: 12px; height: 34px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-main); white-space: nowrap; border-radius: 6px;">
+              + New Org
+            </button>
+          </div>
           <div class="user-badge" onclick="App.openModal('authModal')">
             <div class="user-avatar" id="userAvatar">A</div>
             <span id="userNameDisplay" style="font-size: 13px; font-weight: 500;">Admin</span>
@@ -377,6 +387,38 @@
 
   <!-- MODALS -->
 
+  <!-- 0. Create Organization Modal -->
+  <div class="modal-backdrop" id="createOrgModal">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 class="modal-title">Create Tenant Organization</h3>
+        <button class="modal-close" onclick="App.closeModal('createOrgModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 16px;">
+          Create a workspace to isolate targets, security assessments, and cryptographic forensic ledgers.
+        </p>
+        <div class="form-group">
+          <label class="form-label">Organization Name</label>
+          <input type="text" id="orgNameInput" class="form-control" placeholder="e.g. Default Organization" value="Default Organization">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Organization Slug (URL identifier)</label>
+          <input type="text" id="orgSlugInput" class="form-control" placeholder="e.g. default-org" value="default-org">
+        </div>
+      </div>
+      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
+        <button class="btn" style="font-size: 12px; color: var(--accent-cyan); border-color: rgba(0, 229, 255, 0.3);" onclick="App.createDefaultOrg()">
+          ⚡ Quick Provision "Default Organization"
+        </button>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn" onclick="App.closeModal('createOrgModal')">Cancel</button>
+          <button class="btn btn-primary" onclick="App.createOrgSubmit()">Create Organization</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 1. Auth Modal -->
   <div class="modal-backdrop" id="authModal">
     <div class="modal-window">
@@ -391,17 +433,23 @@
         <div style="display: flex; flex-direction: column; gap: 8px;">
           <button class="btn" style="justify-content: space-between;" onclick="App.quickLogin('admin@llmshield.ai', 'AdminPass123!')">
             <span><strong>admin@llmshield.ai</strong> (Full Administrator)</span>
-            <span class="user-role-tag">ORG_ADMIN</span>
+            <span class="user-role-tag" style="background: rgba(0, 229, 255, 0.15); color: var(--accent-cyan); border: 1px solid rgba(0, 229, 255, 0.4);">ORG_ADMIN</span>
           </button>
           <button class="btn" style="justify-content: space-between;" onclick="App.quickLogin('lead@llmshield.ai', 'LeadPass123!')">
             <span><strong>lead@llmshield.ai</strong> (Target & Assessment Lead)</span>
-            <span class="user-role-tag">SECURITY_LEAD</span>
+            <span class="user-role-tag" style="background: rgba(56, 189, 248, 0.15); color: var(--accent-blue); border: 1px solid rgba(56, 189, 248, 0.4);">SECURITY_LEAD</span>
           </button>
           <button class="btn" style="justify-content: space-between;" onclick="App.quickLogin('auditor@llmshield.ai', 'AuditorPass123!')">
             <span><strong>auditor@llmshield.ai</strong> (Read-Only Forensic Auditor)</span>
-            <span class="user-role-tag">AUDITOR</span>
+            <span class="user-role-tag" style="background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.4);">AUDITOR</span>
           </button>
         </div>
+      </div>
+      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
+        <button class="btn btn-sm" onclick="App.openModal('createOrgModal'); App.closeModal('authModal');" style="font-size: 12px; color: var(--accent-cyan);">
+          + Create New Organization
+        </button>
+        <button class="btn" onclick="App.closeModal('authModal')">Close</button>
       </div>
     </div>
   </div>

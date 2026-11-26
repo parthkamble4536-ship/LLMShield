@@ -89,9 +89,10 @@ class ApiClient {
   async login(email, password) {
     const data = await this.request('/api/v1/auth/login', {
       method: 'POST',
-      body: { email, password },
+      body: { username_or_email: email, email, password },
     });
-    this.setSession(data.access_token, data.user, data.user.default_org_id || null);
+    const defaultOrg = data.user?.default_org_id || null;
+    this.setSession(data.access_token, data.user || null, defaultOrg);
     return data;
   }
 
@@ -101,6 +102,13 @@ class ApiClient {
 
   async getOrganizations() {
     return await this.request('/api/v1/organizations/');
+  }
+
+  async createOrganization(orgData) {
+    return await this.request('/api/v1/organizations/', {
+      method: 'POST',
+      body: orgData,
+    });
   }
 
   // Dashboard

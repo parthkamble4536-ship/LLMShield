@@ -97,6 +97,12 @@ body {
   box-shadow: 0 0 15px rgba(0, 229, 255, 0.4);
 }
 
+.logo-icon svg {
+  width: 18px;
+  height: 18px;
+  stroke: #0a0e17;
+}
+
 .logo-text {
   font-size: 18px;
   font-weight: 700;
