@@ -38,6 +38,7 @@ from backend.app.db.session import SyncSessionLocal, init_sqlite_file_database
 from backend.app.services.organization_service import (
     seed_system_roles_and_permissions,
     seed_default_users_and_organization,
+    seed_target_authorizations,
 )
 
 
@@ -60,8 +61,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     try:
         seed_system_roles_and_permissions(session)
         seed_default_users_and_organization(session)
+        seed_target_authorizations(session)
         session.commit()
-        logger.info("System RBAC roles, default organization, and pre-seeded users verified.")
+        logger.info("System RBAC roles, default organization, pre-seeded users, and target authorizations verified.")
     except Exception as e:
         session.rollback()
         logger.error(f"Failed to seed system roles, default organization, and users: {e}", exc_info=True)

@@ -546,6 +546,18 @@ const App = {
   // Workflows
   async openStartAssessmentModal(targetId) {
     try {
+      // Ensure we have an org context before fetching targets
+      if (!api.orgId) {
+        try {
+          const orgs = await api.getOrganizations();
+          if (orgs && orgs.length > 0) {
+            api.orgId = orgs[0].id;
+            localStorage.setItem('llmshield_org_id', orgs[0].id);
+          }
+        } catch (orgErr) {
+          console.warn('Could not fetch organizations for org context:', orgErr);
+        }
+      }
       const targets = await api.listTargets();
       const select = document.getElementById('assessmentTargetSelect');
       if (select) {
@@ -598,11 +610,21 @@ const App = {
       };
 
       // Ensure active authorization grant exists before creating assessment
+      let authorized = false;
       try {
         await api.issueTargetAuthorization(targetId);
-        await api.verifyTargetAuthorization(targetId);
-      } catch (authErr) {
-        console.warn('Authorization grant ensure note:', authErr);
+      } catch (_issueErr) {
+        // May already have an active grant — that's fine, check below
+      }
+      try {
+        const verif = await api.verifyTargetAuthorization(targetId);
+        authorized = verif && verif.authorized === true;
+      } catch (_verifErr) {
+        console.warn('Authorization verification failed:', _verifErr);
+      }
+      if (!authorized) {
+        window.showToast('Target authorization could not be confirmed. Please contact your admin.', 'error');
+        return;
       }
 
       const ass = await api.createAssessment(payload);

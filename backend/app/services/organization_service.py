@@ -128,6 +128,44 @@ def seed_default_users_and_organization(session: Session) -> None:
                 session.flush()
 
 
+def seed_target_authorizations(session: Session) -> None:
+    """Idempotently issue ACTIVE authorization grants for any target that has none.
+
+    This runs at startup to ensure targets created before the authorization system
+    was introduced (or via admin scripts) are still assessable from the UI.
+    """
+    import secrets
+    from datetime import datetime, timezone, timedelta
+    from backend.app.db.models.target import Target, TargetAuthorization
+
+    targets = session.query(Target).all()
+    seeded = 0
+    for target in targets:
+        active = (
+            session.query(TargetAuthorization)
+            .filter_by(target_id=target.id, status="ACTIVE")
+            .first()
+        )
+        if not active:
+            now = datetime.now(timezone.utc)
+            grant = TargetAuthorization(
+                target_id=target.id,
+                authorizer_user_id=None,  # system-seeded at startup
+                authorization_type="INTERNAL_ADMIN_OVERRIDE",
+                authorization_nonce=f"startup-seed-{secrets.token_hex(12)}",
+                permitted_scopes_json={"permitted_categories": ["ALL"]},
+                status="ACTIVE",
+                issued_at=now,
+                expires_at=now + timedelta(days=365),
+            )
+            session.add(grant)
+            session.flush()
+            seeded += 1
+    if seeded:
+        from backend.app.core.logging import logger
+        logger.info(f"Seeded {seeded} missing authorization grant(s) for existing targets.")
+
+
 def create_organization(session: Session, name: str, slug: str, creator: User) -> Organization:
     """Create a new tenant organization and assign the creator as ORG_ADMIN."""
     existing = session.query(Organization).filter_by(slug=slug).first()
