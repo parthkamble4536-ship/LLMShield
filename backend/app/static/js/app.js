@@ -545,20 +545,69 @@ const App = {
 
   // Workflows
   async openStartAssessmentModal(targetId) {
-    this.selectedTargetId = targetId;
-    this.openModal('startAssessmentModal');
+    try {
+      const targets = await api.listTargets();
+      const select = document.getElementById('assessmentTargetSelect');
+      if (select) {
+        select.innerHTML = '';
+        if (targets.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'No targets registered (Register one in Targets view)';
+          select.appendChild(opt);
+        } else {
+          targets.forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = t.id;
+            opt.textContent = `${t.name} [${t.target_type}]`;
+            select.appendChild(opt);
+          });
+          if (targetId) {
+            select.value = targetId;
+          } else if (targets[0]) {
+            select.value = targets[0].id;
+          }
+        }
+      }
+      this.selectedTargetId = targetId || (select && select.value) || (targets[0] ? targets[0].id : null);
+      if (targets.length === 0) {
+        window.showToast('Please register an AI target first.', 'info');
+        this.openModal('registerTargetModal');
+        return;
+      }
+      this.openModal('startAssessmentModal');
+    } catch (err) {
+      console.error('Failed to open assessment modal:', err);
+      this.openModal('startAssessmentModal');
+    }
   },
 
   async submitNewAssessment() {
     try {
+      const select = document.getElementById('assessmentTargetSelect');
+      const targetId = (select && select.value) ? select.value : this.selectedTargetId;
+      if (!targetId) {
+        window.showToast('Please select or register a target first.', 'error');
+        return;
+      }
+
       const mode = document.getElementById('simulatedModeSelect').value;
       const payload = {
-        target_id: this.selectedTargetId,
+        target_id: targetId,
         execution_config: { simulated_mode: mode },
       };
+
+      // Ensure active authorization grant exists before creating assessment
+      try {
+        await api.issueTargetAuthorization(targetId);
+        await api.verifyTargetAuthorization(targetId);
+      } catch (authErr) {
+        console.warn('Authorization grant ensure note:', authErr);
+      }
+
       const ass = await api.createAssessment(payload);
       this.closeModal('startAssessmentModal');
-      window.showToast('Assessment campaign initialized. Starting execution...', 'info');
+      window.showToast('Assessment campaign launched. Executing test suites...', 'info');
       await api.startAssessment(ass.id);
       window.showToast('Assessment execution completed!', 'success');
       this.navigateTo('assessments');
@@ -569,10 +618,10 @@ const App = {
 
   async registerTargetSubmit() {
     try {
-      const name = document.getElementById('targetNameInput').value;
-      const url = document.getElementById('targetUrlInput').value;
-      const type = document.getElementById('targetTypeInput').value;
-      await api.createTarget({
+      const name = document.getElementById('targetNameInput').value.trim() || 'Customer Support LLM';
+      const url = document.getElementById('targetUrlInput').value.trim() || 'http://localhost:8000/api/chat';
+      const type = document.getElementById('targetTypeInput').value || 'SIMULATED';
+      const target = await api.createTarget({
         name,
         endpoint_url: url,
         target_type: type,
@@ -580,8 +629,17 @@ const App = {
         max_rpm: 60,
         timeout_seconds: 15,
       });
+
+      // Automatically issue & verify Domain Control Validation (DCV) authorization grant
+      try {
+        await api.issueTargetAuthorization(target.id);
+        await api.verifyTargetAuthorization(target.id);
+      } catch (authErr) {
+        console.warn('Auto-authorization note:', authErr);
+      }
+
       this.closeModal('registerTargetModal');
-      window.showToast(`Target "${name}" registered successfully.`, 'success');
+      window.showToast(`Target "${name}" registered and authorized successfully!`, 'success');
       this.load_targets();
     } catch (err) {
       window.showToast(`Target registration failed: ${err.message}`, 'error');

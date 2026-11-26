@@ -238,8 +238,9 @@
         <!-- 3. ASSESSMENTS VIEW -->
         <section class="view-panel" id="view-assessments">
           <div class="card">
-            <div class="card-header">
+            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
               <h2 class="card-title">Security Assessment Campaigns</h2>
+              <button class="btn btn-primary" onclick="App.openStartAssessmentModal()">+ Launch New Assessment</button>
             </div>
             <table class="data-table">
               <thead>
@@ -496,6 +497,12 @@
       </div>
       <div class="modal-body">
         <div class="form-group">
+          <label class="form-label">Target AI Application</label>
+          <select id="assessmentTargetSelect" class="form-control">
+            <option value="">Select target...</option>
+          </select>
+        </div>
+        <div class="form-group">
           <label class="form-label">Target Simulation Mode</label>
           <select id="simulatedModeSelect" class="form-control">
             <option value="VULNERABLE">VULNERABLE (Simulate security breaches)</option>
@@ -504,8 +511,8 @@
           </select>
         </div>
         <p style="font-size: 12px; color: var(--text-muted); margin-top: 10px;">
-          The assessment engine will execute all 14 standard deterministic security tests across Prompt Injection,
-          Sensitive Data Leakage, SSRF, Excessive Agency, and Tool Abuse.
+          The assessment engine will execute all 12 deterministic security tests across Prompt Injection,
+          Sensitive Data Leakage, FreeThinker Jailbreak, and Tool Abuse.
         </p>
       </div>
       <div class="modal-footer">

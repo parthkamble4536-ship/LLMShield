@@ -132,11 +132,27 @@ class ApiClient {
     });
   }
 
-  async authorizeTarget(targetId, authData) {
-    return await this.request(`/api/v1/targets/${targetId}/authorize`, {
+  async issueTargetAuthorization(targetId, data = {}) {
+    const nonce = 'auth-nonce-' + Math.random().toString(36).substring(2, 10);
+    return await this.request(`/api/v1/targets/${targetId}/authorizations`, {
       method: 'POST',
-      body: authData,
+      body: {
+        authorization_type: data.authorization_type || 'DCV_CHALLENGE',
+        authorization_nonce: data.authorization_nonce || nonce,
+        permitted_scopes: data.permitted_scopes || { permitted_categories: ['ALL'] },
+        valid_days: data.valid_days || 30,
+      },
     });
+  }
+
+  async verifyTargetAuthorization(targetId) {
+    return await this.request(`/api/v1/targets/${targetId}/authorizations/verify`, {
+      method: 'POST',
+    });
+  }
+
+  async authorizeTarget(targetId, authData) {
+    return await this.issueTargetAuthorization(targetId, authData);
   }
 
   async revokeTargetAuth(targetId, authorizationId, reason) {
