@@ -2,7 +2,7 @@
 
 from collections.abc import Generator
 from typing import Annotated
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 from backend.app.db.session import SyncSessionLocal
@@ -25,9 +25,11 @@ def get_db() -> Generator[Session, None, None]:
 def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security_scheme)],
     session: Annotated[Session, Depends(get_db)],
+    token: Annotated[str | None, Query(description="Bearer token query param for direct browser navigation")] = None,
 ) -> User:
     """Validate Bearer JWT access token and return the authenticated User."""
-    if not credentials or not credentials.credentials:
+    raw_token = credentials.credentials if (credentials and credentials.credentials) else token
+    if not raw_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Missing or malformed Authorization header.",
@@ -35,7 +37,7 @@ def get_current_user(
         )
 
     try:
-        payload = decode_access_token(credentials.credentials)
+        payload = decode_access_token(raw_token)
     except LLMShieldError as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -65,9 +67,11 @@ def get_current_org_membership(
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db)],
     x_organization_id: Annotated[str | None, Header(alias="X-Organization-ID")] = None,
+    query_org_id: Annotated[str | None, Query(alias="org_id", description="Organization ID query param")] = None,
 ) -> OrganizationMembership:
     """Enforce tenant isolation by verifying the user's active membership in the target organization."""
-    if not x_organization_id:
+    effective_org_id = x_organization_id or query_org_id
+    if not effective_org_id:
         # Fall back to user's first organization membership if not provided in header
         membership = session.query(OrganizationMembership).filter_by(user_id=user.id).first()
         if not membership:
@@ -78,7 +82,7 @@ def get_current_org_membership(
         return membership
 
     membership = session.query(OrganizationMembership).filter_by(
-        org_id=x_organization_id, user_id=user.id
+        org_id=effective_org_id, user_id=user.id
     ).first()
 
     if not membership:

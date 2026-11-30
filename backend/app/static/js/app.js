@@ -391,6 +391,11 @@ const App = {
     }
   },
 
+  viewForensics(assessmentId) {
+    this.currentAssessmentId = assessmentId;
+    window.location.hash = 'forensics';
+  },
+
   async load_forensics() {
     try {
       const assessments = await api.listAssessments();
@@ -400,11 +405,16 @@ const App = {
         const opt = document.createElement('option');
         opt.value = a.id;
         opt.textContent = `${a.id.substring(0, 8)} (${a.status}) — ${new Date(a.created_at).toLocaleDateString()}`;
+        if (this.currentAssessmentId === a.id) opt.selected = true;
         selector.appendChild(opt);
       });
 
       if (assessments.length > 0) {
-        this.inspectLedger(assessments[0].id);
+        const selectedId = (this.currentAssessmentId && assessments.some(a => a.id === this.currentAssessmentId))
+          ? this.currentAssessmentId
+          : assessments[0].id;
+        selector.value = selectedId;
+        this.inspectLedger(selectedId);
       } else {
         document.getElementById('forensicsTraceList').innerHTML = '<div style="color: var(--text-dim); text-align: center; padding: 30px;">No assessment forensic ledgers found.</div>';
       }
@@ -469,7 +479,11 @@ const App = {
       });
 
       if (assessments.length > 0) {
-        this.updateReportActions(selector.value || assessments[0].id);
+        const selectedId = (this.currentAssessmentId && assessments.some(a => a.id === this.currentAssessmentId))
+          ? this.currentAssessmentId
+          : assessments[0].id;
+        selector.value = selectedId;
+        this.updateReportActions(selectedId);
       }
       selector.onchange = () => this.updateReportActions(selector.value);
     } catch (err) {
@@ -482,59 +496,41 @@ const App = {
     window.location.hash = 'reports';
   },
 
-  async openAuthenticatedReport(url, filename, openInNewTab = false) {
-    const previewWin = openInNewTab ? window.open('', '_blank') : null;
-    try {
-      window.showToast(`Generating ${filename}...`, 'info');
-      const blob = await api.fetchAuthenticatedBlob(url);
-      const blobUrl = URL.createObjectURL(blob);
-      if (openInNewTab) {
-        if (previewWin) {
-          previewWin.location.href = blobUrl;
-        } else {
-          window.open(blobUrl, '_blank');
-        }
-      } else {
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      }
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
-    } catch (err) {
-      if (previewWin) previewWin.close();
-      window.showToast(`Failed to load report: ${err.message}`, 'error');
-    }
-  },
-
-  async reportAction(format, openInNewTab = false) {
+  reportAction(format, openInNewTab = false) {
     const selector = document.getElementById('reportAssessmentSelector');
     const assessmentId = (selector && selector.value) ? selector.value : this.currentAssessmentId;
     if (!assessmentId) {
       window.showToast('Please select an assessment first.', 'error');
       return;
     }
-    const shortId = assessmentId.substring(0, 8);
-    let url, filename;
+    const token = api.token;
+    const orgId = api.orgId;
+    const authParams = token ? `?token=${encodeURIComponent(token)}${orgId ? `&org_id=${encodeURIComponent(orgId)}` : ''}` : '';
+
+    let url;
     if (format === 'html') {
-      url = api.getReportHtmlUrl(assessmentId, !openInNewTab);
-      filename = `llmshield-report-${shortId}.html`;
+      const downloadParam = openInNewTab ? '' : (authParams ? '&download=true' : '?download=true');
+      url = `${api.baseUrl}/api/v1/assessments/${assessmentId}/report/html${authParams}${downloadParam}`;
     } else if (format === 'pdf') {
-      url = api.getReportPdfUrl(assessmentId);
-      filename = `llmshield-report-${shortId}.pdf`;
+      url = `${api.baseUrl}/api/v1/assessments/${assessmentId}/report/pdf${authParams}`;
     } else if (format === 'json') {
-      url = api.getReportJsonUrl(assessmentId, true);
-      filename = `llmshield-report-${shortId}.json`;
+      url = `${api.baseUrl}/api/v1/assessments/${assessmentId}/report/json${authParams}${authParams ? '&download=true' : '?download=true'}`;
     } else if (format === 'csv') {
-      url = api.getReportCsvUrl(assessmentId);
-      filename = `llmshield-report-${shortId}.csv`;
+      url = `${api.baseUrl}/api/v1/assessments/${assessmentId}/report/csv${authParams}`;
     } else {
       window.showToast('Unknown report format.', 'error');
       return;
     }
-    await this.openAuthenticatedReport(url, filename, openInNewTab);
+
+    if (openInNewTab) {
+      window.open(url, '_blank');
+    } else {
+      const a = document.createElement('a');
+      a.href = url;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
   },
 
   updateReportActions(assessmentId) {
