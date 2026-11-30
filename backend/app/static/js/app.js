@@ -482,13 +482,63 @@ const App = {
     window.location.hash = 'reports';
   },
 
+  async openAuthenticatedReport(url, filename, openInNewTab = false) {
+    const previewWin = openInNewTab ? window.open('', '_blank') : null;
+    try {
+      window.showToast(`Generating ${filename}...`, 'info');
+      const blob = await api.fetchAuthenticatedBlob(url);
+      const blobUrl = URL.createObjectURL(blob);
+      if (openInNewTab) {
+        if (previewWin) {
+          previewWin.location.href = blobUrl;
+        } else {
+          window.open(blobUrl, '_blank');
+        }
+      } else {
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    } catch (err) {
+      if (previewWin) previewWin.close();
+      window.showToast(`Failed to load report: ${err.message}`, 'error');
+    }
+  },
+
+  async reportAction(format, openInNewTab = false) {
+    const selector = document.getElementById('reportAssessmentSelector');
+    const assessmentId = (selector && selector.value) ? selector.value : this.currentAssessmentId;
+    if (!assessmentId) {
+      window.showToast('Please select an assessment first.', 'error');
+      return;
+    }
+    const shortId = assessmentId.substring(0, 8);
+    let url, filename;
+    if (format === 'html') {
+      url = api.getReportHtmlUrl(assessmentId, !openInNewTab);
+      filename = `llmshield-report-${shortId}.html`;
+    } else if (format === 'pdf') {
+      url = api.getReportPdfUrl(assessmentId);
+      filename = `llmshield-report-${shortId}.pdf`;
+    } else if (format === 'json') {
+      url = api.getReportJsonUrl(assessmentId, true);
+      filename = `llmshield-report-${shortId}.json`;
+    } else if (format === 'csv') {
+      url = api.getReportCsvUrl(assessmentId);
+      filename = `llmshield-report-${shortId}.csv`;
+    } else {
+      window.showToast('Unknown report format.', 'error');
+      return;
+    }
+    await this.openAuthenticatedReport(url, filename, openInNewTab);
+  },
+
   updateReportActions(assessmentId) {
     this.currentAssessmentId = assessmentId;
-    document.getElementById('btnViewHtml').href = api.getReportHtmlUrl(assessmentId, false);
-    document.getElementById('btnDownloadHtml').href = api.getReportHtmlUrl(assessmentId, true);
-    document.getElementById('btnDownloadPdf').href = api.getReportPdfUrl(assessmentId);
-    document.getElementById('btnDownloadJson').href = api.getReportJsonUrl(assessmentId, true);
-    document.getElementById('btnDownloadCsv').href = api.getReportCsvUrl(assessmentId);
   },
 
   async load_advisory() {

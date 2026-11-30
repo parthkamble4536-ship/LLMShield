@@ -254,6 +254,35 @@ class ApiClient {
   }
 
   // Reports
+  async fetchAuthenticatedBlob(url) {
+    const headers = {};
+    if (this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    }
+    if (this.orgId) {
+      headers['X-Organization-ID'] = this.orgId;
+    }
+
+    const response = await fetch(url, { headers });
+    if (response.status === 401) {
+      if (this.token) {
+        this.clearSession();
+        window.showToast('Session expired. Please sign in.', 'error');
+        window.dispatchEvent(new CustomEvent('auth-required'));
+      }
+      throw new Error('Authentication required');
+    }
+    if (!response.ok) {
+      let errDetail = `HTTP ${response.status} ${response.statusText}`;
+      try {
+        const errData = await response.json();
+        errDetail = errData.detail || errData.title || errDetail;
+      } catch (_) {}
+      throw new Error(errDetail);
+    }
+    return await response.blob();
+  }
+
   getReportHtmlUrl(assessmentId, download = false) {
     return `${this.baseUrl}/api/v1/assessments/${assessmentId}/report/html${download ? '?download=true' : ''}`;
   }

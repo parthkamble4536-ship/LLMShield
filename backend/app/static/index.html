@@ -354,8 +354,8 @@
                 <h3 style="color: var(--accent-teal); font-size: 15px; margin-bottom: 8px;">🌐 Interactive HTML Report</h3>
                 <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Dark cybersecurity themed standalone report with interactive search, filters, and printable view.</p>
                 <div style="display: flex; gap: 8px;">
-                  <a id="btnViewHtml" target="_blank" class="btn btn-sm btn-primary">View In-App</a>
-                  <a id="btnDownloadHtml" class="btn btn-sm">Download HTML</a>
+                  <button id="btnViewHtml" class="btn btn-sm btn-primary" onclick="App.reportAction('html', true)">View In-App</button>
+                  <button id="btnDownloadHtml" class="btn btn-sm" onclick="App.reportAction('html', false)">Download HTML</button>
                 </div>
               </div>
 
@@ -363,21 +363,21 @@
               <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 10px; padding: 20px;">
                 <h3 style="color: #60a5fa; font-size: 15px; margin-bottom: 8px;">📄 Corporate Light PDF Report</h3>
                 <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Professional white-paper design with navy accents, NumberedCanvas, cover page, and paginated tables.</p>
-                <a id="btnDownloadPdf" class="btn btn-sm btn-primary">Download PDF</a>
+                <button id="btnDownloadPdf" class="btn btn-sm btn-primary" onclick="App.reportAction('pdf', false)">Download PDF</button>
               </div>
 
               <!-- Format 3: Canonical JSON -->
               <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 10px; padding: 20px;">
                 <h3 style="color: #a78bfa; font-size: 15px; margin-bottom: 8px;">📊 Canonical JSON Export</h3>
                 <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Structured schema version 1.0 JSON representation for SIEM ingestion and automated pipelines.</p>
-                <a id="btnDownloadJson" class="btn btn-sm">Export JSON</a>
+                <button id="btnDownloadJson" class="btn btn-sm" onclick="App.reportAction('json', false)">Export JSON</button>
               </div>
 
               <!-- Format 4: Formula-Safe CSV -->
               <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 10px; padding: 20px;">
                 <h3 style="color: #34d399; font-size: 15px; margin-bottom: 8px;">📋 Sanitized Findings CSV</h3>
                 <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Spreadsheet export with formula injection defense escaping '=', '+', '-', '@' triggers.</p>
-                <a id="btnDownloadCsv" class="btn btn-sm">Export CSV</a>
+                <button id="btnDownloadCsv" class="btn btn-sm" onclick="App.reportAction('csv', false)">Export CSV</button>
               </div>
             </div>
           </div>
