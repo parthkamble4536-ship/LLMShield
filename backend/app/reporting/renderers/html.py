@@ -49,9 +49,12 @@ def render_html(report: AssessmentReportData, standalone: bool = True) -> str:
             adv_badge_cls = "badge-ai" if is_ai else "badge-fallback"
             adv_badge_text = "AI Advisory (Gemini)" if is_ai else "Deterministic Advisory"
             analysis_dict = f.advisory_analysis.get("analysis", {})
-            threat_scenario = analysis_dict.get("threat_scenario") or ""
-            root_cause = analysis_dict.get("root_cause_analysis") or ""
-            remediation_priority = analysis_dict.get("remediation_priority") or ""
+            summary = analysis_dict.get("summary") or analysis_dict.get("threat_scenario") or ""
+            tech_expl = analysis_dict.get("technical_explanation") or analysis_dict.get("root_cause_analysis") or ""
+            impact = analysis_dict.get("potential_impact") or ""
+            remed_list = analysis_dict.get("remediation_recommendations") or []
+            remed_prio = analysis_dict.get("remediation_priority") or ""
+            recs_html = "".join(f"<li>{_esc(rec)}</li>" for rec in remed_list) if isinstance(remed_list, list) else ""
 
             adv_block = f"""
             <div class="advisory-section">
@@ -59,9 +62,11 @@ def render_html(report: AssessmentReportData, standalone: bool = True) -> str:
                     <span class="badge {adv_badge_cls}">{adv_badge_text}</span>
                     <span class="advisory-model">Model: {_esc(f.advisory_analysis.get('model', 'N/A'))}</span>
                 </div>
-                {f'<p class="advisory-threat"><strong>Threat Scenario:</strong> {_esc(threat_scenario)}</p>' if threat_scenario else ''}
-                {f'<p class="advisory-root"><strong>Root Cause:</strong> {_esc(root_cause)}</p>' if root_cause else ''}
-                {f'<p class="advisory-priority"><strong>Priority:</strong> {_esc(remediation_priority)}</p>' if remediation_priority else ''}
+                {f'<p class="advisory-threat"><strong>Summary:</strong> {_esc(summary)}</p>' if summary else ''}
+                {f'<p class="advisory-root"><strong>Technical Explanation:</strong> {_esc(tech_expl)}</p>' if tech_expl else ''}
+                {f'<p class="advisory-priority"><strong>Potential Impact:</strong> {_esc(impact)}</p>' if impact else ''}
+                {f'<p class="advisory-priority"><strong>Priority:</strong> {_esc(remed_prio)}</p>' if remed_prio else ''}
+                {f'<ul style="margin: 6px 0 0 18px; font-size: 13px; color: #cbd5e1;">{recs_html}</ul>' if recs_html else ''}
             </div>
             """
 

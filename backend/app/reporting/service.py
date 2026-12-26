@@ -119,7 +119,10 @@ class ReportingService:
             latest_model = adv.model
 
             if adv.advisory_type == "EXECUTIVE_SUMMARY" and not exec_narrative:
-                exec_narrative = adv.advisory_output.get("executive_narrative")
+                exec_narrative = (
+                    adv.advisory_output.get("executive_summary")
+                    or adv.advisory_output.get("executive_narrative")
+                )
             elif adv.advisory_type == "FINDING_ANALYSIS" and adv.finding_id:
                 if adv.finding_id not in finding_advisories:
                     finding_advisories[adv.finding_id] = {

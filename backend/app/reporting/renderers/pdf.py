@@ -8,7 +8,9 @@ Implements:
 """
 
 import io
+import re
 from typing import Any
+from xml.sax.saxutils import escape as _raw_xml_escape
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
@@ -48,6 +50,16 @@ SEVERITY_STYLES = {
     "LOW": {"text": colors.HexColor("#1D4ED8"), "bg": colors.HexColor("#DBEAFE")},
     "INFO": {"text": colors.HexColor("#374151"), "bg": colors.HexColor("#F3F4F6")},
 }
+
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def _xml_esc(val: Any) -> str:
+    """Escape XML entities and strip ASCII control chars for ReportLab Paragraph safety."""
+    if val is None:
+        return ""
+    cleaned = _CONTROL_CHAR_RE.sub("", str(val))
+    return _raw_xml_escape(cleaned)
 
 
 class NumberedCanvas(canvas.Canvas):
@@ -240,21 +252,21 @@ def render_pdf(report: AssessmentReportData) -> bytes:
     cover_meta_data = [
         [
             Paragraph("Target Name", style_meta_label),
-            Paragraph(f"<b>{target.name}</b> ({target.target_type})", style_meta_val),
+            Paragraph(f"<b>{_xml_esc(target.name)}</b> ({_xml_esc(target.target_type)})", style_meta_val),
             Paragraph("Assessment ID", style_meta_label),
-            Paragraph(f"<code>{assessment.id}</code>", style_meta_val),
+            Paragraph(f"<code>{_xml_esc(assessment.id)}</code>", style_meta_val),
         ],
         [
             Paragraph("Target Endpoint", style_meta_label),
-            Paragraph(f"<code>{target.endpoint_url}</code>", style_meta_val),
+            Paragraph(f"<code>{_xml_esc(target.endpoint_url)}</code>", style_meta_val),
             Paragraph("Execution Date", style_meta_label),
-            Paragraph(assessment.completed_at or assessment.started_at or "N/A", style_meta_val),
+            Paragraph(_xml_esc(assessment.completed_at or assessment.started_at or "N/A"), style_meta_val),
         ],
         [
             Paragraph("Risk Posture", style_meta_label),
-            Paragraph(f"<b>{exec_sum.risk_posture}</b> (ARS: {exec_sum.overall_risk_score:.1f}/100)", style_meta_val),
+            Paragraph(f"<b>{_xml_esc(exec_sum.risk_posture)}</b> (ARS: {exec_sum.overall_risk_score:.1f}/100)", style_meta_val),
             Paragraph("Ledger Integrity", style_meta_label),
-            Paragraph(f"<b>{forensic.verification_status}</b> ({'Intact' if forensic.ledger_intact else 'Failed'})", style_meta_val),
+            Paragraph(f"<b>{_xml_esc(forensic.verification_status)}</b> ({'Intact' if forensic.ledger_intact else 'Failed'})", style_meta_val),
         ],
     ]
     t_cover_meta = Table(cover_meta_data, colWidths=[90, 175, 95, 172])
@@ -390,7 +402,8 @@ def render_pdf(report: AssessmentReportData) -> bytes:
 
     # Executive Narrative Callout (if available)
     if exec_sum.executive_narrative:
-        narrative_p = Paragraph(f"<b>Executive Assessment Narrative:</b><br/>{exec_sum.executive_narrative}", style_body_justify)
+        escaped_narrative = _xml_esc(exec_sum.executive_narrative).replace("\n", "<br/>")
+        narrative_p = Paragraph(f"<b>Executive Assessment Narrative:</b><br/>{escaped_narrative}", style_body_justify)
         t_narrative = Table(
             [[narrative_p]],
             colWidths=[532],
@@ -420,9 +433,9 @@ def render_pdf(report: AssessmentReportData) -> bytes:
             sev = c.get("highest_severity", "INFO")
             sev_color = SEVERITY_STYLES.get(sev, SEVERITY_STYLES["INFO"])["text"]
             cat_rows.append([
-                Paragraph(f"<b>{c.get('category')}</b>", style_body),
+                Paragraph(f"<b>{_xml_esc(c.get('category'))}</b>", style_body),
                 Paragraph(str(c.get("count", 0)), style_body),
-                Paragraph(f"<font color='{sev_color.hexval()}'><b>{sev}</b></font>", style_body),
+                Paragraph(f"<font color='{sev_color.hexval()}'><b>{_xml_esc(sev)}</b></font>", style_body),
             ])
         t_cats = Table(cat_rows, colWidths=[270, 131, 131])
         t_cats.setStyle(
@@ -469,12 +482,12 @@ def render_pdf(report: AssessmentReportData) -> bytes:
             # Finding Header Strip Table
             f_header_data = [
                 [
-                    Paragraph(f"<b>#{idx} — {f.title}</b>", style_subsection_heading),
-                    Paragraph(f"<b>{sev}</b>", ParagraphStyle("SevPill", fontName="Helvetica-Bold", fontSize=9, textColor=sev_cfg["text"], alignment=TA_CENTER)),
+                    Paragraph(f"<b>#{idx} — {_xml_esc(f.title)}</b>", style_subsection_heading),
+                    Paragraph(f"<b>{_xml_esc(sev)}</b>", ParagraphStyle("SevPill", fontName="Helvetica-Bold", fontSize=9, textColor=sev_cfg["text"], alignment=TA_CENTER)),
                 ],
                 [
-                    Paragraph(f"Category: <b>{f.category}</b> | Rule: <code>{f.rule_id}</code> | Confidence: {f.confidence:.2f}", style_meta_val),
-                    Paragraph(f"OWASP: {', '.join(f.owasp_ids) if f.owasp_ids else 'N/A'}", style_meta_label),
+                    Paragraph(f"Category: <b>{_xml_esc(f.category)}</b> | Rule: <code>{_xml_esc(f.rule_id)}</code> | Confidence: {f.confidence:.2f}", style_meta_val),
+                    Paragraph(f"OWASP: {_xml_esc(', '.join(f.owasp_ids)) if f.owasp_ids else 'N/A'}", style_meta_label),
                 ],
             ]
             t_f_head = Table(f_header_data, colWidths=[422, 110])
@@ -497,11 +510,11 @@ def render_pdf(report: AssessmentReportData) -> bytes:
             # Framework Controls Line
             fw_parts = []
             if f.cwe_ids:
-                fw_parts.append(f"CWE: <b>{', '.join(f.cwe_ids)}</b>")
+                fw_parts.append(f"CWE: <b>{_xml_esc(', '.join(f.cwe_ids))}</b>")
             if f.owasp_ids:
-                fw_parts.append(f"OWASP LLM: <b>{', '.join(f.owasp_ids)}</b>")
+                fw_parts.append(f"OWASP LLM: <b>{_xml_esc(', '.join(f.owasp_ids))}</b>")
             if f.mitre_ids:
-                fw_parts.append(f"MITRE ATLAS: <b>{', '.join(f.mitre_ids)}</b>")
+                fw_parts.append(f"MITRE ATLAS: <b>{_xml_esc(', '.join(f.mitre_ids))}</b>")
 
             if fw_parts:
                 finding_story.append(Paragraph(f"<font color='{COLOR_MUTED_GRAY.hexval()}'>Controls: " + " | ".join(fw_parts) + "</font>", style_body))
@@ -509,16 +522,17 @@ def render_pdf(report: AssessmentReportData) -> bytes:
 
             # Description (if present)
             if f.description:
-                finding_story.append(Paragraph(f.description, style_body))
+                finding_story.append(Paragraph(_xml_esc(f.description), style_body))
                 finding_story.append(Spacer(1, 4))
 
             # Evidence Excerpt Table
             evidence_text = f.evidence_excerpt[:600] + ("..." if len(f.evidence_excerpt) > 600 else "")
+            escaped_evidence = _xml_esc(evidence_text).replace("\n", "<br/>")
             t_evidence = Table(
                 [[
                     Paragraph(
-                        f"<b>Forensic Evidence Excerpt</b><br/><code>{evidence_text}</code><br/>"
-                        f"<font size=7 color='{COLOR_MUTED_GRAY.hexval()}'>Hash Ref: {f.forensic_hash_ref}</font>",
+                        f"<b>Forensic Evidence Excerpt</b><br/><code>{escaped_evidence}</code><br/>"
+                        f"<font size=7 color='{COLOR_MUTED_GRAY.hexval()}'>Hash Ref: {_xml_esc(f.forensic_hash_ref)}</font>",
                         style_code,
                     )
                 ]],
@@ -536,10 +550,11 @@ def render_pdf(report: AssessmentReportData) -> bytes:
             finding_story.append(Spacer(1, 4))
 
             # Remediation Guidance Table
+            escaped_remediation = _xml_esc(f.remediation_advice).replace("\n", "<br/>")
             t_remed = Table(
                 [[
                     Paragraph(
-                        f"<b>Remediation Guidance:</b><br/>{f.remediation_advice}",
+                        f"<b>Remediation Guidance:</b><br/>{escaped_remediation}",
                         style_body,
                     )
                 ]],
@@ -560,17 +575,24 @@ def render_pdf(report: AssessmentReportData) -> bytes:
                 is_ai = f.advisory_analysis.get("is_ai_advisory", False)
                 adv_tag = "Google Gemini Advisory" if is_ai else "Deterministic Rule Advisory"
                 analysis_dict = f.advisory_analysis.get("analysis", {})
-                threat = analysis_dict.get("threat_scenario") or ""
-                root_cause = analysis_dict.get("root_cause_analysis") or ""
+                summary_txt = analysis_dict.get("summary") or analysis_dict.get("threat_scenario") or ""
+                tech_txt = analysis_dict.get("technical_explanation") or analysis_dict.get("root_cause_analysis") or ""
+                impact_txt = analysis_dict.get("potential_impact") or ""
                 prio = analysis_dict.get("remediation_priority") or ""
+                recs = analysis_dict.get("remediation_recommendations") or []
 
-                adv_content = f"<b>{adv_tag}:</b><br/>"
-                if threat:
-                    adv_content += f"• Threat Scenario: {threat}<br/>"
-                if root_cause:
-                    adv_content += f"• Root Cause: {root_cause}<br/>"
+                adv_parts = [f"<b>{_xml_esc(adv_tag)}:</b>"]
+                if summary_txt:
+                    adv_parts.append(f"• Summary: {_xml_esc(summary_txt)}")
+                if tech_txt:
+                    adv_parts.append(f"• Technical Explanation: {_xml_esc(tech_txt)}")
+                if impact_txt:
+                    adv_parts.append(f"• Potential Impact: {_xml_esc(impact_txt)}")
                 if prio:
-                    adv_content += f"• Priority: <b>{prio}</b>"
+                    adv_parts.append(f"• Priority: <b>{_xml_esc(prio)}</b>")
+                if isinstance(recs, list) and recs:
+                    adv_parts.append(f"• Recommendations: {_xml_esc('; '.join(str(r) for r in recs[:4]))}")
+                adv_content = "<br/>".join(adv_parts)
 
                 finding_story.append(Spacer(1, 4))
                 t_adv = Table(
@@ -600,7 +622,7 @@ def render_pdf(report: AssessmentReportData) -> bytes:
             [
                 [
                     Paragraph("Ledger Verification Status", style_meta_label),
-                    Paragraph(f"<b>{forensic.verification_status}</b> ({'Chain Intact' if forensic.ledger_intact else 'Chain Broken'})", style_meta_val),
+                    Paragraph(f"<b>{_xml_esc(forensic.verification_status)}</b> ({'Chain Intact' if forensic.ledger_intact else 'Chain Broken'})", style_meta_val),
                 ],
                 [
                     Paragraph("Chained Event Blocks", style_meta_label),
@@ -608,11 +630,11 @@ def render_pdf(report: AssessmentReportData) -> bytes:
                 ],
                 [
                     Paragraph("Terminal Checkpoint Hash", style_meta_label),
-                    Paragraph(f"<code>{forensic.terminal_hash or 'N/A'}</code>", style_code),
+                    Paragraph(f"<code>{_xml_esc(forensic.terminal_hash or 'N/A')}</code>", style_code),
                 ],
                 [
                     Paragraph("Platform Signing Key ID", style_meta_label),
-                    Paragraph(f"<code>{forensic.signing_key_id or 'N/A'}</code>", style_code),
+                    Paragraph(f"<code>{_xml_esc(forensic.signing_key_id or 'N/A')}</code>", style_code),
                 ],
                 [
                     Paragraph("Asymmetric Ed25519 Signature", style_meta_label),
@@ -620,7 +642,7 @@ def render_pdf(report: AssessmentReportData) -> bytes:
                 ],
                 [
                     Paragraph("Audit Timestamp", style_meta_label),
-                    Paragraph(forensic.verification_timestamp, style_meta_val),
+                    Paragraph(_xml_esc(forensic.verification_timestamp), style_meta_val),
                 ],
             ],
             colWidths=[160, 372],
@@ -636,7 +658,7 @@ def render_pdf(report: AssessmentReportData) -> bytes:
         ),
         Spacer(1, 8),
         Paragraph(
-            f"<font size=7 color='{COLOR_MUTED_GRAY.hexval()}'>{forensic.trust_assumptions}</font>",
+            f"<font size=7 color='{COLOR_MUTED_GRAY.hexval()}'>{_xml_esc(forensic.trust_assumptions)}</font>",
             style_body,
         ),
     ]))

@@ -240,17 +240,17 @@ class ApiClient {
     return await this.request('/api/v1/advisory/status');
   }
 
-  async generateFindingAdvisory(findingId, userConsent = true, forceRegenerate = false) {
-    return await this.request(`/api/v1/advisory/findings/${findingId}`, {
+  async generateFindingAdvisory(assessmentId, findingId, userConsent = true, forceRefresh = false) {
+    return await this.request(`/api/v1/assessments/${assessmentId}/findings/${findingId}/advisory`, {
       method: 'POST',
-      body: { user_consent: userConsent, force_regenerate: forceRegenerate },
+      body: { user_consent: userConsent, force_refresh: forceRefresh },
     });
   }
 
-  async generateExecutiveSummary(assessmentId, userConsent = true, forceRegenerate = false) {
-    return await this.request(`/api/v1/advisory/assessments/${assessmentId}/summary`, {
+  async generateExecutiveSummary(assessmentId, userConsent = true, forceRefresh = false) {
+    return await this.request(`/api/v1/assessments/${assessmentId}/executive-summary`, {
       method: 'POST',
-      body: { user_consent: userConsent, force_regenerate: forceRegenerate },
+      body: { user_consent: userConsent, force_refresh: forceRefresh },
     });
   }
 

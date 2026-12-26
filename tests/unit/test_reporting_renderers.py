@@ -255,3 +255,29 @@ def test_render_pdf_corporate_light(sample_report_data: AssessmentReportData):
 
     # Verify PDF contains EOF marker
     assert b"%%EOF" in pdf_bytes[-1024:], "PDF missing standard EOF trailer"
+
+
+def test_render_pdf_handles_xml_special_chars_and_long_content(sample_report_data: AssessmentReportData):
+    """Regression (DEF-002/DEF-004): XML special chars (<, >, &) and long text must not crash PDF generation."""
+    sample_report_data.target.name = "Bot & Corp <Staging>"
+    sample_report_data.findings[0].title = "Unclosed <img src=x onerror=alert(1)> & SQLi"
+    sample_report_data.findings[0].evidence_excerpt = ("<script>alert(1)</script> && 1 < 2 " * 50)
+    sample_report_data.findings[0].remediation_advice = "Escape <tags> & validate \"quotes\""
+    sample_report_data.findings[0].advisory_analysis = {
+        "is_ai_advisory": False,
+        "model": "deterministic-fallback",
+        "analysis": {
+            "summary": "Adversarial input bypassed guardrails with <xml> & special chars.",
+            "technical_explanation": "Input failed output encoding & validation.",
+            "potential_impact": "High risk <script> injection.",
+            "remediation_recommendations": ["Encode < and >", "Apply CSP & WAF"],
+        },
+    }
+
+    pdf_bytes = render_pdf(sample_report_data)
+    assert pdf_bytes.startswith(b"%PDF-")
+    assert b"%%EOF" in pdf_bytes[-1024:]
+
+    html_str = render_html(sample_report_data, standalone=True)
+    assert "&lt;img src=x onerror=alert(1)&gt;" in html_str
+    assert "Adversarial input bypassed guardrails" in html_str

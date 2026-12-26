@@ -361,7 +361,7 @@ const App = {
       }
 
       container.innerHTML = findings.map(f => `
-        <div class="card" style="margin-bottom: 16px;">
+        <div class="card" id="finding-card-${this.escape(f.id)}" style="margin-bottom: 16px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
             <div style="display: flex; align-items: center; gap: 10px;">
               <span class="badge badge-${this.escape(f.severity.toLowerCase())}">${this.escape(f.severity)}</span>
@@ -374,8 +374,9 @@ const App = {
           <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.2); padding: 10px 14px; border-radius: 6px; font-size: 13px; color: #a7f3d0;">
             <strong>Remediation:</strong> ${this.escape(f.remediation_text)}
           </div>
+          <div id="finding-advisory-${this.escape(f.id)}" style="margin-top: 12px;"></div>
           <div style="margin-top: 12px; display: flex; justify-content: flex-end;">
-            <button class="btn btn-sm btn-primary" onclick="App.promptAdvisory('${this.escape(f.id)}')">Analyze with Gemini AI</button>
+            <button class="btn btn-sm btn-primary" onclick="App.promptAdvisory('${this.escape(latest.id)}', '${this.escape(f.id)}')">Analyze with Gemini AI</button>
           </div>
         </div>
       `).join('');
@@ -570,7 +571,7 @@ const App = {
     try {
       const status = await api.getAdvisoryStatus();
       document.getElementById('advConfigured').textContent = status.credentials_configured ? 'YES (Active)' : 'NO';
-      document.getElementById('advModel').textContent = status.model;
+      document.getElementById('advModel').textContent = status.configured_model || 'N/A';
       document.getElementById('advKeysCount').textContent = status.configured_keys_count || (status.credentials_configured ? 1 : 0);
       document.getElementById('advFallback').textContent = status.fallback_available ? 'Available' : 'Disabled';
     } catch (err) {
@@ -578,20 +579,37 @@ const App = {
     }
   },
 
-  async promptAdvisory(findingId) {
+  async promptAdvisory(assessmentId, findingId) {
+    this.pendingAssessmentId = assessmentId;
     this.pendingFindingId = findingId;
     this.openModal('consentModal');
   },
 
   async executeAdvisoryWithConsent() {
     this.closeModal('consentModal');
-    if (!this.pendingFindingId) return;
+    if (!this.pendingAssessmentId || !this.pendingFindingId) return;
 
-    window.showToast('Transmitting sanitized excerpt to Google Gemini advisory...', 'info');
+    window.showToast('Generating sanitized security advisory...', 'info');
     try {
-      const adv = await api.generateFindingAdvisory(this.pendingFindingId, true, true);
+      const adv = await api.generateFindingAdvisory(this.pendingAssessmentId, this.pendingFindingId, true, false);
       window.showToast(`Advisory generated via ${adv.model} (${adv.is_ai_advisory ? 'AI Powered' : 'Fallback'})`, 'success');
-      this.load_findings();
+      const box = document.getElementById(`finding-advisory-${this.pendingFindingId}`);
+      if (box) {
+        const recs = Array.isArray(adv.remediation_recommendations)
+          ? `<ul style="margin: 6px 0 0 18px;">${adv.remediation_recommendations.map(r => `<li>${this.escape(r)}</li>`).join('')}</ul>`
+          : '';
+        box.innerHTML = `
+          <div style="background: rgba(0, 229, 255, 0.06); border: 1px solid rgba(0, 229, 255, 0.25); padding: 12px 14px; border-radius: 6px; font-size: 13px;">
+            <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+              <strong style="color: var(--accent-teal);">${adv.is_ai_advisory ? 'Gemini AI Advisory' : 'Deterministic Advisory'}</strong>
+              <code>${this.escape(adv.model)} (${this.escape(adv.advisory_status)})</code>
+            </div>
+            <p style="margin-bottom:6px;"><strong>Summary:</strong> ${this.escape(adv.summary)}</p>
+            <p style="margin-bottom:6px; color: var(--text-muted);"><strong>Technical Explanation:</strong> ${this.escape(adv.technical_explanation)}</p>
+            ${recs}
+          </div>
+        `;
+      }
     } catch (err) {
       window.showToast(`Advisory generation failed: ${err.message}`, 'error');
     }
