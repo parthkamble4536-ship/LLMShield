@@ -66,6 +66,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           Reports & Exports
         </a>
+        <a class="nav-item" data-view="audit" href="#audit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          Audit & Governance
+        </a>
       </nav>
 
       <div class="sidebar-footer">
@@ -176,7 +180,7 @@
           </div>
 
           <!-- Recent Assessments and Findings Grid -->
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
+          <div class="dashboard-two-col">
             <div class="card">
               <div class="card-header">
                 <h2 class="card-title">Recent Assessments</h2>
@@ -250,6 +254,7 @@
               <thead>
                 <tr>
                   <th>Assessment ID</th>
+                  <th>Target</th>
                   <th>Status</th>
                   <th>Test Results</th>
                   <th>Risk Score</th>
@@ -265,8 +270,20 @@
         <!-- 4. FINDINGS EXPLORER -->
         <section class="view-panel" id="view-findings">
           <div class="card">
-            <div class="card-header">
+            <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
               <h2 class="card-title">Vulnerability Findings & Evidence</h2>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                <select id="findingsAssessmentSelector" class="form-control" style="width: 240px;" aria-label="Filter by assessment"></select>
+                <select id="findingsSeverityFilter" class="form-control" style="width: 150px;" aria-label="Filter by severity">
+                  <option value="ALL">All Severities</option>
+                  <option value="CRITICAL">CRITICAL</option>
+                  <option value="HIGH">HIGH</option>
+                  <option value="MEDIUM">MEDIUM</option>
+                  <option value="LOW">LOW</option>
+                  <option value="INFO">INFO</option>
+                </select>
+                <input type="search" id="findingsSearchInput" class="form-control" style="width: 210px;" placeholder="Search findings...">
+              </div>
             </div>
             <div id="findingsContainer"></div>
           </div>
@@ -307,18 +324,55 @@
         <!-- 7. REPLAY & REGRESSION -->
         <section class="view-panel" id="view-replay">
           <div class="card">
-            <div class="card-header">
-              <h2 class="card-title">Deterministic Attack Replay & Security Regression Testing</h2>
+            <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
+              <h2 class="card-title">Deterministic Attack Replay</h2>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <select id="replayAssessmentSelector" class="form-control" style="width: 260px;"></select>
+                <button class="btn btn-primary" id="runOfflineReplayBtn" onclick="App.runOfflineReplay()">Run Offline Replay</button>
+              </div>
             </div>
-            <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 20px;">
-              Replay previous security findings against patched targets to verify vulnerability remediation,
-              ensuring zero regressions and consistent security posture.
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Session ID</th>
+                  <th>Mode</th>
+                  <th>Status</th>
+                  <th>Replayed / Resolved / Persisting</th>
+                  <th>Created</th>
+                </tr>
+              </thead>
+              <tbody id="replaySessionsBody"></tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
+              <h2 class="card-title">Security Regression Campaigns</h2>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <select id="regTargetSelector" class="form-control" style="width: 200px;"></select>
+                <select id="regModeSelector" class="form-control" style="width: 150px;">
+                  <option value="PROTECTED">PROTECTED</option>
+                  <option value="MIXED">MIXED</option>
+                  <option value="VULNERABLE">VULNERABLE</option>
+                </select>
+                <button class="btn btn-primary" id="runRegressionBtn" onclick="App.runRegressionCampaignFlow()">Run Regression Campaign</button>
+              </div>
+            </div>
+            <p style="color: var(--text-muted); font-size: 12px; margin-bottom: 14px;">
+              Active Regression Cases: <strong id="regCasesCount">0</strong> (Promote findings from <strong>Findings Explorer</strong> to expand regression baseline).
             </p>
-            <div style="background: var(--bg-surface-elevated); padding: 24px; border-radius: 8px; text-align: center;">
-              <h3 style="margin-bottom: 10px; color: #ffffff;">Automated Regression Testing Engine Active</h3>
-              <p style="color: var(--text-dim); margin-bottom: 16px;">Run baseline differential tests to detect any security regressions.</p>
-              <button class="btn btn-primary" onclick="window.showToast('Regression campaign started in background.', 'info')">Run Regression Campaign</button>
-            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Campaign</th>
+                  <th>Status</th>
+                  <th>Overall Outcome</th>
+                  <th>Cases Passed / Total</th>
+                  <th>Completed</th>
+                </tr>
+              </thead>
+              <tbody id="regressionCampaignsBody"></tbody>
+            </table>
           </div>
         </section>
 
@@ -384,6 +438,37 @@
                 <button id="btnDownloadCsv" class="btn btn-sm" onclick="App.reportAction('csv', false)">Export CSV</button>
               </div>
             </div>
+          </div>
+        </section>
+
+        <!-- 10. AUDIT LOGS & GOVERNANCE -->
+        <section class="view-panel" id="view-audit">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Platform Signing Key & Deterministic Test Suites</h2>
+            </div>
+            <table class="data-table" style="margin-bottom: 16px;">
+              <tr><th>Ed25519 Key Algorithm</th><td id="auditKeyAlgo">Checking...</td></tr>
+              <tr><th>Active Public Key (Hex)</th><td><code id="auditPubKeyHex">Checking...</code></td></tr>
+              <tr><th>Registered Test Suites</th><td id="auditSuitesCount">Checking...</td></tr>
+            </table>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Tenant Immutable Audit Log</h2>
+              <button class="btn btn-sm" onclick="App.load_audit()">Refresh Logs</button>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Action</th>
+                  <th>Resource Type</th>
+                  <th>Resource ID</th>
+                </tr>
+              </thead>
+              <tbody id="auditLogsBody"></tbody>
+            </table>
           </div>
         </section>
       </main>
@@ -616,7 +701,33 @@
       </div>
       <div class="modal-footer">
         <button class="btn" onclick="App.closeModal('startAssessmentModal')">Cancel</button>
-        <button class="btn btn-primary" onclick="App.submitNewAssessment()">Launch Campaign</button>
+        <button class="btn btn-primary" id="launchCampaignBtn" onclick="App.submitNewAssessment()">Launch Campaign</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3b. Test Execution Details Modal -->
+  <div class="modal-backdrop" id="executionsModal">
+    <div class="modal-window modal-window-lg">
+      <div class="modal-header">
+        <h3 class="modal-title" id="executionsModalTitle">Assessment Test Executions</h3>
+        <button class="modal-close" onclick="App.closeModal('executionsModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Test Case</th>
+              <th>Status</th>
+              <th>Duration</th>
+              <th>Target Response Excerpt</th>
+            </tr>
+          </thead>
+          <tbody id="executionsTableBody"></tbody>
+        </table>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="App.closeModal('executionsModal')">Close</button>
       </div>
     </div>
   </div>

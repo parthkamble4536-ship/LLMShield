@@ -97,3 +97,11 @@ def test_live_retest_api_requires_fresh_authorization(client: TestClient, assess
     assert session_data["mode"] == "LIVE_RETEST"
     assert session_data["status"] == "COMPLETED"
     assert session_data["authorization_id"] is not None
+
+    # Verify list endpoint returns session scoped to tenant
+    list_resp = client.get(
+        f"/api/v1/replay/sessions?assessment_id={assessment_id}",
+        headers=headers,
+    )
+    assert list_resp.status_code == 200
+    assert any(s["id"] == session_data["id"] for s in list_resp.json())

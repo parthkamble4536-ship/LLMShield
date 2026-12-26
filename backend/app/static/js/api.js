@@ -256,19 +256,69 @@ class ApiClient {
   }
 
   // Replay & Regression
-  async listReplays(assessmentId) {
-    return await this.request(`/api/v1/replay/sessions?assessment_id=${assessmentId}`);
+  async listReplays(assessmentId = '') {
+    const q = assessmentId ? `?assessment_id=${encodeURIComponent(assessmentId)}` : '';
+    return await this.request(`/api/v1/replay/sessions${q}`);
+  }
+
+  async triggerOfflineReplay(assessmentId) {
+    return await this.request(`/api/v1/replay/assessments/${assessmentId}/offline`, {
+      method: 'POST',
+      body: {},
+    });
+  }
+
+  async triggerLiveRetest(assessmentId) {
+    return await this.request(`/api/v1/replay/assessments/${assessmentId}/live-retest`, {
+      method: 'POST',
+      body: {},
+    });
+  }
+
+  async getReplayComparisons(sessionId) {
+    return await this.request(`/api/v1/replay/sessions/${sessionId}/comparisons`);
+  }
+
+  async listRegressionCases() {
+    return await this.request('/api/v1/regression/cases');
+  }
+
+  async createRegressionCase(payload) {
+    return await this.request('/api/v1/regression/cases', {
+      method: 'POST',
+      body: payload,
+    });
   }
 
   async listRegressions() {
     return await this.request('/api/v1/regression/campaigns');
   }
 
-  async runRegression(payload) {
-    return await this.request('/api/v1/regression/run', {
+  async createRegressionCampaign(payload) {
+    return await this.request('/api/v1/regression/campaigns', {
       method: 'POST',
       body: payload,
     });
+  }
+
+  async executeRegressionCampaign(campaignId, payload = {}) {
+    return await this.request(`/api/v1/regression/campaigns/${campaignId}/run`, {
+      method: 'POST',
+      body: payload,
+    });
+  }
+
+  // Audit & System
+  async listAuditLogs(limit = 50) {
+    return await this.request(`/api/v1/audit-logs/?limit=${limit}`);
+  }
+
+  async getSystemStatus() {
+    return await this.request('/api/v1/system/status');
+  }
+
+  async getSystemPublicKey() {
+    return await this.request('/api/v1/system/public-key');
   }
 
   // Advisory (Gemini)

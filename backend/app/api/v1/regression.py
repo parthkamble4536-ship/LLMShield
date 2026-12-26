@@ -61,6 +61,26 @@ def list_regression_cases(
     return [RegressionCaseResponse.model_validate(c) for c in cases]
 
 
+@router.get(
+    "/campaigns",
+    response_model=list[RegressionCampaignResponse],
+    summary="List regression campaigns for organization",
+)
+def list_regression_campaigns(
+    membership: OrganizationMembership = Depends(RequirePermission("assessment:read")),
+    session: Session = Depends(get_db),
+) -> list[RegressionCampaignResponse]:
+    """Retrieve regression campaigns strictly scoped to current tenant."""
+    campaigns = (
+        session.query(RegressionCampaign)
+        .filter_by(org_id=membership.org_id)
+        .order_by(RegressionCampaign.created_at.desc())
+        .limit(50)
+        .all()
+    )
+    return [RegressionCampaignResponse.model_validate(c) for c in campaigns]
+
+
 @router.post(
     "/campaigns",
     response_model=RegressionCampaignResponse,

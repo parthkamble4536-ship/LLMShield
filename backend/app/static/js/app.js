@@ -34,6 +34,18 @@ const App = {
     window.addEventListener('auth-required', () => {
       this.openModal('authModal');
     });
+
+    // Keyboard Escape and backdrop click-to-close for all modals
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-backdrop.active').forEach(m => m.classList.remove('active'));
+      }
+    });
+    document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) backdrop.classList.remove('active');
+      });
+    });
   },
 
   async checkAuth() {
@@ -324,8 +336,7 @@ const App = {
       replay: 'Attack Replay & Security Regression Testing',
       advisory: 'Google Gemini AI Advisory Intelligence',
       reports: 'Multi-Format Assessment Reports & Export',
-      users: 'User Roles & Tenant Access Management',
-      settings: 'Platform Configuration & Security Keys',
+      audit: 'Tenant Audit Logs & Cryptographic Keys',
     };
     document.getElementById('pageTitle').textContent = titles[viewName] || 'Dashboard';
 
@@ -438,7 +449,11 @@ const App = {
 
   async load_assessments() {
     try {
-      const assessments = await api.listAssessments();
+      const [assessments, targets] = await Promise.all([
+        api.listAssessments(),
+        api.listTargets().catch(() => []),
+      ]);
+      const targetNameById = Object.fromEntries((targets || []).map(t => [t.id, t.name]));
       const tbody = document.getElementById('assessmentsTableBody');
       if (assessments.length === 0) {
         tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color: var(--text-dim);">No assessments found. Click "Launch New Assessment" to start.</td></tr>';
@@ -447,13 +462,16 @@ const App = {
       tbody.innerHTML = assessments.map(a => `
         <tr>
           <td><code>${this.escape(a.id.substring(0, 8))}...</code></td>
+          <td><strong>${this.escape(targetNameById[a.target_id] || a.target_id.substring(0, 8))}</strong></td>
           <td><span class="badge ${a.status === 'COMPLETED' ? 'badge-success' : a.status === 'RUNNING' ? 'badge-info' : 'badge-critical'}">${this.escape(a.status)}</span></td>
           <td>${Number(a.passed_tests)} / ${Number(a.total_tests)} (${Number(a.failed_tests)} failed)</td>
           <td><strong>${Number(a.risk_score).toFixed(1)}</strong></td>
-          <td>${a.completed_at ? new Date(a.completed_at).toLocaleTimeString() : 'In Progress'}</td>
+          <td>${a.completed_at ? new Date(a.completed_at).toLocaleTimeString() : this.escape(a.status)}</td>
           <td>
-            <div style="display: flex; gap: 6px;">
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
               ${a.status === 'PENDING' ? `<button class="btn btn-sm btn-primary" onclick="App.startAssessment('${this.escape(a.id)}')">Start</button>` : ''}
+              ${(a.status === 'PENDING' || a.status === 'RUNNING') ? `<button class="btn btn-sm btn-danger" onclick="App.cancelAssessmentBtn('${this.escape(a.id)}')">Cancel</button>` : ''}
+              <button class="btn btn-sm" onclick="App.openExecutionsModal('${this.escape(a.id)}')">Executions</button>
               <a href="#reports" onclick="App.selectAssessmentForReport('${this.escape(a.id)}')" class="btn btn-sm">Report</a>
               <button class="btn btn-sm" onclick="App.viewForensics('${this.escape(a.id)}')">Ledger</button>
             </div>
@@ -465,48 +483,136 @@ const App = {
     }
   },
 
+  async startAssessment(assessmentId) {
+    try {
+      window.showToast('Executing assessment campaign...', 'info');
+      await api.startAssessment(assessmentId);
+      window.showToast('Assessment completed!', 'success');
+      this.load_assessments();
+    } catch (err) {
+      window.showToast(`Failed to start assessment: ${err.message}`, 'error');
+    }
+  },
+
+  async cancelAssessmentBtn(assessmentId) {
+    try {
+      await api.cancelAssessment(assessmentId);
+      window.showToast('Assessment cancelled.', 'info');
+      this.load_assessments();
+    } catch (err) {
+      window.showToast(`Cancel failed: ${err.message}`, 'error');
+    }
+  },
+
+  async openExecutionsModal(assessmentId) {
+    try {
+      const execs = await api.getAssessmentExecutions(assessmentId);
+      document.getElementById('executionsModalTitle').textContent = `Test Executions — ${assessmentId.substring(0, 8)}`;
+      const tbody = document.getElementById('executionsTableBody');
+      if (!execs.length) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color: var(--text-dim);">No execution records found.</td></tr>';
+      } else {
+        tbody.innerHTML = execs.map(ex => `
+          <tr>
+            <td><code>${this.escape(ex.test_case_id.substring(0, 8))}</code></td>
+            <td><span class="badge ${ex.status === 'PASSED' ? 'badge-success' : 'badge-critical'}">${this.escape(ex.status)}</span></td>
+            <td>${Number(ex.duration_ms)} ms</td>
+            <td style="max-width: 360px; word-break: break-word;"><code>${this.escape((ex.raw_response || ex.error_message || '').substring(0, 140))}</code></td>
+          </tr>
+        `).join('');
+      }
+      this.openModal('executionsModal');
+    } catch (err) {
+      window.showToast(`Failed to load executions: ${err.message}`, 'error');
+    }
+  },
+
   async load_findings() {
     try {
-      const summary = await api.getDashboardSummary();
+      const assessments = await api.listAssessments();
       const container = document.getElementById('findingsContainer');
-      const assessments = summary.recent_assessments;
-      
+      const sel = document.getElementById('findingsAssessmentSelector');
+      const sevFilter = document.getElementById('findingsSeverityFilter');
+      const searchInput = document.getElementById('findingsSearchInput');
+
       if (!assessments || assessments.length === 0) {
-        container.innerHTML = '<div style="text-align:center; padding: 40px; color: var(--text-dim);">No completed assessments found to extract findings from.</div>';
+        if (sel) sel.innerHTML = '';
+        container.innerHTML = '<div style="text-align:center; padding: 40px; color: var(--text-dim);">No assessments found to inspect findings from.</div>';
         return;
       }
 
-      // Fetch findings from latest completed assessment
-      const latest = assessments[0];
-      const findings = await api.listFindings(latest.id);
-
-      if (findings.length === 0) {
-        container.innerHTML = '<div style="text-align:center; padding: 40px; color: var(--text-dim);">No findings identified in the latest assessment.</div>';
-        return;
+      if (sel) {
+        sel.innerHTML = assessments.map(a =>
+          `<option value="${this.escape(a.id)}">${this.escape(a.id.substring(0, 8))} — ${this.escape(a.status)} (${Number(a.failed_tests)} failed, ARS ${Number(a.risk_score).toFixed(1)})</option>`
+        ).join('');
+        const defaultAss = (this.currentAssessmentId && assessments.some(a => a.id === this.currentAssessmentId))
+          ? this.currentAssessmentId
+          : (assessments.find(a => Number(a.failed_tests) > 0) || assessments[0]).id;
+        sel.value = defaultAss;
+        sel.onchange = () => this.renderFindingsForAssessment(sel.value);
       }
+      if (sevFilter) sevFilter.onchange = () => this.applyFindingsFilters();
+      if (searchInput) searchInput.oninput = () => this.applyFindingsFilters();
 
-      container.innerHTML = findings.map(f => `
-        <div class="card" id="finding-card-${this.escape(f.id)}" style="margin-bottom: 16px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-            <div style="display: flex; align-items: center; gap: 10px;">
-              <span class="badge badge-${this.escape(f.severity.toLowerCase())}">${this.escape(f.severity)}</span>
-              <strong style="font-size: 16px; color: #ffffff;">${this.escape(f.title)}</strong>
-            </div>
-            <code>${this.escape(f.category)}</code>
-          </div>
-          <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 12px;">Forensic Hash Ref: <code>${this.escape(f.forensic_hash_ref)}</code></p>
-          <div class="code-preview" style="margin-bottom: 12px;">${this.escape(f.evidence_excerpt)}</div>
-          <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.2); padding: 10px 14px; border-radius: 6px; font-size: 13px; color: #a7f3d0;">
-            <strong>Remediation:</strong> ${this.escape(f.remediation_text)}
-          </div>
-          <div id="finding-advisory-${this.escape(f.id)}" style="margin-top: 12px;"></div>
-          <div style="margin-top: 12px; display: flex; justify-content: flex-end;">
-            <button class="btn btn-sm btn-primary" onclick="App.promptAdvisory('${this.escape(latest.id)}', '${this.escape(f.id)}')">Analyze with Gemini AI</button>
-          </div>
-        </div>
-      `).join('');
+      await this.renderFindingsForAssessment(sel ? sel.value : assessments[0].id);
     } catch (err) {
       window.showToast(`Failed to load findings: ${err.message}`, 'error');
+    }
+  },
+
+  async renderFindingsForAssessment(assessmentId) {
+    this._findingsAssessmentId = assessmentId;
+    this._findingsCache = await api.listFindings(assessmentId);
+    this.applyFindingsFilters();
+  },
+
+  applyFindingsFilters() {
+    const container = document.getElementById('findingsContainer');
+    const sevVal = document.getElementById('findingsSeverityFilter')?.value || 'ALL';
+    const q = (document.getElementById('findingsSearchInput')?.value || '').trim().toLowerCase();
+    const assessmentId = this._findingsAssessmentId;
+    const allFindings = this._findingsCache || [];
+
+    const filtered = allFindings.filter(f => {
+      if (sevVal !== 'ALL' && (f.severity || '').toUpperCase() !== sevVal) return false;
+      if (q && !`${f.title} ${f.category} ${f.evidence_excerpt}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      container.innerHTML = `<div style="text-align:center; padding: 40px; color: var(--text-dim);">No findings match current selection (${allFindings.length} total in this assessment).</div>`;
+      return;
+    }
+
+    container.innerHTML = filtered.map(f => `
+      <div class="card" id="finding-card-${this.escape(f.id)}" style="margin-bottom: 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span class="badge badge-${this.escape(f.severity.toLowerCase())}">${this.escape(f.severity)}</span>
+            <strong style="font-size: 16px; color: #ffffff;">${this.escape(f.title)}</strong>
+          </div>
+          <code>${this.escape(f.category)}</code>
+        </div>
+        <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 12px;">Forensic Hash Ref: <code>${this.escape(f.forensic_hash_ref)}</code></p>
+        <div class="code-preview" style="margin-bottom: 12px;">${this.escape(f.evidence_excerpt)}</div>
+        <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.2); padding: 10px 14px; border-radius: 6px; font-size: 13px; color: #a7f3d0;">
+          <strong>Remediation:</strong> ${this.escape(f.remediation_text)}
+        </div>
+        <div id="finding-advisory-${this.escape(f.id)}" style="margin-top: 12px;"></div>
+        <div style="margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px;">
+          <button class="btn btn-sm" onclick="App.promoteFindingToRegression('${this.escape(f.id)}', '${this.escape(f.title)}')">Promote Regression Case</button>
+          <button class="btn btn-sm btn-primary" onclick="App.promptAdvisory('${this.escape(assessmentId)}', '${this.escape(f.id)}')">Analyze with Gemini AI</button>
+        </div>
+      </div>
+    `).join('');
+  },
+
+  async promoteFindingToRegression(findingId, title) {
+    try {
+      await api.createRegressionCase({ finding_id: findingId, title: `Regression: ${title}`, expected_outcome: 'SECURE' });
+      window.showToast('Finding promoted to active regression test case!', 'success');
+    } catch (err) {
+      window.showToast(`Promote failed: ${err.message}`, 'error');
     }
   },
 
@@ -692,6 +798,146 @@ const App = {
     this.currentAssessmentId = assessmentId;
   },
 
+  async load_replay() {
+    try {
+      const [assessments, targets, sessions, regCases, campaigns] = await Promise.all([
+        api.listAssessments().catch(() => []),
+        api.listTargets().catch(() => []),
+        api.listReplays().catch(() => []),
+        api.listRegressionCases().catch(() => []),
+        api.listRegressions().catch(() => []),
+      ]);
+
+      const replaySel = document.getElementById('replayAssessmentSelector');
+      if (replaySel) {
+        replaySel.innerHTML = assessments.length
+          ? assessments.map(a => `<option value="${this.escape(a.id)}">${this.escape(a.id.substring(0, 8))} (${this.escape(a.status)})</option>`).join('')
+          : '<option value="">No assessments available</option>';
+      }
+
+      const regTargetSel = document.getElementById('regTargetSelector');
+      if (regTargetSel) {
+        regTargetSel.innerHTML = targets.length
+          ? targets.map(t => `<option value="${this.escape(t.id)}">${this.escape(t.name)}</option>`).join('')
+          : '<option value="">No targets available</option>';
+      }
+
+      const cntEl = document.getElementById('regCasesCount');
+      if (cntEl) cntEl.textContent = String(regCases.length);
+
+      const sessBody = document.getElementById('replaySessionsBody');
+      if (sessBody) {
+        sessBody.innerHTML = sessions.length
+          ? sessions.map(s => `
+            <tr>
+              <td><code>${this.escape(s.id.substring(0, 8))}</code></td>
+              <td><span class="badge badge-info">${this.escape(s.mode)}</span></td>
+              <td><span class="badge badge-success">${this.escape(s.status)}</span></td>
+              <td>${Number(s.total_replayed)} / ${Number(s.resolved_count)} resolved / ${Number(s.persisting_count)} persisting</td>
+              <td>${new Date(s.created_at).toLocaleString()}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="5" style="text-align:center; color: var(--text-dim);">No replay sessions recorded yet.</td></tr>';
+      }
+
+      const campBody = document.getElementById('regressionCampaignsBody');
+      if (campBody) {
+        campBody.innerHTML = campaigns.length
+          ? campaigns.map(c => `
+            <tr>
+              <td><strong>${this.escape(c.name)}</strong></td>
+              <td><span class="badge badge-info">${this.escape(c.status)}</span></td>
+              <td><span class="badge ${c.overall_status === 'CLEAN' ? 'badge-success' : 'badge-medium'}">${this.escape(c.overall_status || 'PENDING')}</span></td>
+              <td>${Number(c.passed_cases)} / ${Number(c.total_cases)}</td>
+              <td>${c.completed_at ? new Date(c.completed_at).toLocaleString() : '—'}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="5" style="text-align:center; color: var(--text-dim);">No regression campaigns executed yet.</td></tr>';
+      }
+    } catch (err) {
+      window.showToast(`Failed to load replay & regression: ${err.message}`, 'error');
+    }
+  },
+
+  async runOfflineReplay() {
+    const sel = document.getElementById('replayAssessmentSelector');
+    const assessmentId = sel?.value;
+    const btn = document.getElementById('runOfflineReplayBtn');
+    if (!assessmentId) {
+      window.showToast('Please select a completed assessment to replay.', 'error');
+      return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+      window.showToast('Running offline forensic replay...', 'info');
+      const res = await api.triggerOfflineReplay(assessmentId);
+      window.showToast(`Offline replay completed: ${res.total_replayed} replayed (${res.persisting_count} persisting, ${res.resolved_count} resolved).`, 'success');
+      await this.load_replay();
+    } catch (err) {
+      window.showToast(`Offline replay failed: ${err.message}`, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  },
+
+  async runRegressionCampaignFlow() {
+    const targetId = document.getElementById('regTargetSelector')?.value;
+    const mode = document.getElementById('regModeSelector')?.value || 'PROTECTED';
+    const btn = document.getElementById('runRegressionBtn');
+    if (!targetId) {
+      window.showToast('Please select an authorized target first.', 'error');
+      return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+      const cases = await api.listRegressionCases();
+      if (!cases.length) {
+        window.showToast('No active regression cases. Promote a finding from Findings Explorer first.', 'info');
+        return;
+      }
+      const campaign = await api.createRegressionCampaign({
+        target_id: targetId,
+        name: `UI Regression ${new Date().toLocaleTimeString()}`,
+        description: `Executed against target in ${mode} posture`,
+      });
+      const completed = await api.executeRegressionCampaign(campaign.id, {
+        regression_case_ids: cases.map(c => c.id),
+        execution_config: { simulated_mode: mode },
+      });
+      window.showToast(`Regression campaign ${completed.status}: ${completed.passed_cases}/${completed.total_cases} passed (${completed.overall_status}).`, 'success');
+      await this.load_replay();
+    } catch (err) {
+      window.showToast(`Regression campaign failed: ${err.message}`, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  },
+
+  async load_audit() {
+    try {
+      const [pubKey, suites, logs] = await Promise.all([
+        api.getSystemPublicKey(),
+        api.listTestSuites(),
+        api.listAuditLogs(30),
+      ]);
+      document.getElementById('auditKeyAlgo').textContent = pubKey.algorithm || 'Ed25519';
+      document.getElementById('auditPubKeyHex').textContent = pubKey.public_key_hex || 'Unavailable';
+      document.getElementById('auditSuitesCount').textContent = `${suites.length} Suites Loaded`;
+      const tbody = document.getElementById('auditLogsBody');
+      if (tbody) {
+        tbody.innerHTML = logs.length
+          ? logs.map(l => `
+            <tr>
+              <td>${new Date(l.timestamp || l.created_at).toLocaleString()}</td>
+              <td><span class="badge badge-info">${this.escape(l.action)}</span></td>
+              <td><code>${this.escape(l.resource_type)}</code></td>
+              <td><code>${this.escape((l.resource_id || '').substring(0, 12))}</code></td>
+            </tr>`).join('')
+          : '<tr><td colspan="4" style="text-align:center; color: var(--text-dim);">No audit log entries found.</td></tr>';
+      }
+    } catch (err) {
+      window.showToast(`Failed to load audit view: ${err.message}`, 'error');
+    }
+  },
+
   async load_advisory() {
     try {
       const status = await api.getAdvisoryStatus();
@@ -813,6 +1059,8 @@ const App = {
   },
 
   async submitNewAssessment() {
+    const launchBtn = document.getElementById('launchCampaignBtn');
+    if (launchBtn) launchBtn.disabled = true;
     try {
       const select = document.getElementById('assessmentTargetSelect');
       const targetId = (select && select.value) ? select.value : this.selectedTargetId;
@@ -853,6 +1101,8 @@ const App = {
       this.navigateTo('assessments');
     } catch (err) {
       window.showToast(`Assessment launch failed: ${err.message}`, 'error');
+    } finally {
+      if (launchBtn) launchBtn.disabled = false;
     }
   },
 

@@ -130,3 +130,8 @@ def test_create_and_run_regression_campaign(client: TestClient, regression_setup
     assert completed["overall_status"] in ("CLEAN", "ATTENTION_REQUIRED", "REGRESSION_DETECTED")
     assert len(completed["results"]) == 1
     assert completed["results"][0]["outcome"] == "VULNERABILITY_RESOLVED"
+
+    # Verify list campaigns endpoint returns completed campaign
+    list_resp = client.get("/api/v1/regression/campaigns", headers=headers)
+    assert list_resp.status_code == 200
+    assert any(c["id"] == campaign_id for c in list_resp.json())

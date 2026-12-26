@@ -68,6 +68,24 @@ async def trigger_live_retest(
 
 
 @router.get(
+    "/sessions",
+    response_model=list[ReplaySessionResponse],
+    summary="List replay sessions for current organization",
+)
+def list_replay_sessions(
+    assessment_id: str | None = None,
+    membership: OrganizationMembership = Depends(RequirePermission("assessment:read")),
+    session: Session = Depends(get_db),
+) -> list[ReplaySessionResponse]:
+    """List replay sessions scoped strictly to the tenant organization."""
+    q = session.query(ReplaySession).filter_by(org_id=membership.org_id)
+    if assessment_id:
+        q = q.filter_by(assessment_id=assessment_id)
+    sessions = q.order_by(ReplaySession.created_at.desc()).limit(50).all()
+    return [ReplaySessionResponse.model_validate(s) for s in sessions]
+
+
+@router.get(
     "/sessions/{session_id}",
     response_model=ReplaySessionResponse,
     summary="Get replay session status and summary",
