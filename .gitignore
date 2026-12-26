@@ -22,19 +22,24 @@ share/python-wheels/
 *.egg
 MANIFEST
 
-# Virtual Environment
+# Virtual Environment & Node Packages
 .venv/
 env/
 venv/
 ENV/
 env.bak/
 venv.bak/
+node_modules/
 
-# Environment variables & secrets
+# Environment variables, logs & secrets
 .env
+.env.*
+!.env.example
+!docker/.env.example
 *.key
 *.pem
 *.secret
+*.log
 data/keys/*.key
 
 # SQLite Database & Storage
