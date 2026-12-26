@@ -15,10 +15,12 @@ from backend.app.schemas.organization import (
     MembershipResponse,
     OrganizationCreateRequest,
     OrganizationResponse,
+    OrganizationUpdateRequest,
 )
 from backend.app.services.organization_service import (
     add_organization_member,
     create_organization,
+    update_organization,
 )
 
 router = APIRouter(prefix="/organizations", tags=["Organizations & Tenancy"])
@@ -98,6 +100,57 @@ def add_member(
 
 
 @router.get(
+    "/{org_id}",
+    response_model=OrganizationResponse,
+    summary="Get organization details",
+)
+def get_organization_details(
+    org_id: str,
+    membership: OrganizationMembership = Depends(get_current_org_membership),
+    session: Session = Depends(get_db),
+) -> OrganizationResponse:
+    """Retrieve details for the active organization asserting membership."""
+    if membership.org_id != org_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot view details of an organization you are not actively scoped to.",
+        )
+    org = session.query(Organization).filter_by(id=org_id).first()
+    if not org:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found.")
+    return OrganizationResponse.model_validate(org)
+
+
+@router.patch(
+    "/{org_id}",
+    response_model=OrganizationResponse,
+    summary="Update organization name or slug",
+)
+def patch_organization(
+    org_id: str,
+    payload: OrganizationUpdateRequest,
+    membership: OrganizationMembership = Depends(RequirePermission("org:manage")),
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_db),
+) -> OrganizationResponse:
+    """Update organization details. Requires 'org:manage' permission."""
+    if membership.org_id != org_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot modify an organization you are not actively scoped to.",
+        )
+    org = update_organization(
+        session=session,
+        org_id=org_id,
+        acting_user=current_user,
+        name=payload.name,
+        slug=payload.slug,
+    )
+    session.commit()
+    return OrganizationResponse.model_validate(org)
+
+
+@router.get(
     "/{org_id}/members",
     response_model=list[MembershipResponse],
     summary="List members of an organization",
@@ -115,4 +168,11 @@ def list_members(
         )
 
     members = session.query(OrganizationMembership).filter_by(org_id=org_id).all()
-    return [MembershipResponse.model_validate(m) for m in members]
+    out: list[MembershipResponse] = []
+    for m in members:
+        item = MembershipResponse.model_validate(m)
+        if m.user:
+            item.username = m.user.username
+            item.email = m.user.email
+        out.append(item)
+    return out

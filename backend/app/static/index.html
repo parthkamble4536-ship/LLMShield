@@ -86,10 +86,13 @@
         </div>
         <div class="header-right">
           <div style="display: flex; align-items: center; gap: 8px;">
-            <select id="orgSelector" class="org-selector">
+            <select id="orgSelector" class="org-selector" aria-label="Active Organization">
               <option value="">Default Organization</option>
             </select>
-            <button class="btn btn-sm" onclick="App.openModal('createOrgModal')" title="Create or Provision Organization" style="padding: 6px 12px; font-size: 12px; height: 34px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-main); white-space: nowrap; border-radius: 6px;">
+            <button class="btn btn-sm" onclick="App.openOrgDetailsModal()" title="View or Edit Active Organization" style="padding: 6px 10px; font-size: 12px; height: 34px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-main); white-space: nowrap; border-radius: 6px;">
+              Org Details
+            </button>
+            <button class="btn btn-sm" onclick="App.openCreateOrgModal()" title="Create Organization" style="padding: 6px 12px; font-size: 12px; height: 34px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-main); white-space: nowrap; border-radius: 6px;">
               + New Org
             </button>
           </div>
@@ -394,29 +397,66 @@
     <div class="modal-window">
       <div class="modal-header">
         <h3 class="modal-title">Create Tenant Organization</h3>
-        <button class="modal-close" onclick="App.closeModal('createOrgModal')">&times;</button>
+        <button class="modal-close" onclick="App.closeCreateOrgModal()">&times;</button>
       </div>
       <div class="modal-body">
         <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 16px;">
           Create a workspace to isolate targets, security assessments, and cryptographic forensic ledgers.
         </p>
+        <div id="createOrgError" style="display:none; background: var(--sev-critical-dim); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; padding: 10px 12px; border-radius: 6px; font-size: 12px; margin-bottom: 14px;"></div>
         <div class="form-group">
-          <label class="form-label">Organization Name</label>
-          <input type="text" id="orgNameInput" class="form-control" placeholder="e.g. Default Organization" value="Default Organization">
+          <label class="form-label" for="orgNameInput">Organization Name *</label>
+          <input type="text" id="orgNameInput" class="form-control" placeholder="e.g. Acme Defense Corp" maxlength="128" oninput="App.syncOrgSlugFromName(this.value)">
         </div>
         <div class="form-group">
-          <label class="form-label">Organization Slug (URL identifier)</label>
-          <input type="text" id="orgSlugInput" class="form-control" placeholder="e.g. default-org" value="default-org">
+          <label class="form-label" for="orgSlugInput">Organization Slug (lowercase, digits, hyphens) *</label>
+          <input type="text" id="orgSlugInput" class="form-control" placeholder="e.g. acme-defense-corp" maxlength="64" oninput="this.dataset.manual='true'">
         </div>
       </div>
       <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
         <button class="btn" style="font-size: 12px; color: var(--accent-cyan); border-color: rgba(0, 229, 255, 0.3);" onclick="App.createDefaultOrg()">
-          ⚡ Quick Provision "Default Organization"
+          Quick Provision Default Org
         </button>
         <div style="display: flex; gap: 8px;">
-          <button class="btn" onclick="App.closeModal('createOrgModal')">Cancel</button>
-          <button class="btn btn-primary" onclick="App.createOrgSubmit()">Create Organization</button>
+          <button class="btn" onclick="App.closeCreateOrgModal()">Cancel</button>
+          <button class="btn btn-primary" id="createOrgSubmitBtn" onclick="App.createOrgSubmit()">Create Organization</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 0b. Organization Details & Edit Modal -->
+  <div class="modal-backdrop" id="orgDetailsModal">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 class="modal-title">Organization Workspace Details</h3>
+        <button class="modal-close" onclick="App.closeModal('orgDetailsModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="orgDetailsError" style="display:none; background: var(--sev-critical-dim); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; padding: 10px 12px; border-radius: 6px; font-size: 12px; margin-bottom: 14px;"></div>
+        <div class="form-group">
+          <label class="form-label">Organization ID</label>
+          <input type="text" id="editOrgIdInput" class="form-control" readonly>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="editOrgNameInput">Organization Name *</label>
+          <input type="text" id="editOrgNameInput" class="form-control" maxlength="128">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="editOrgSlugInput">Organization Slug *</label>
+          <input type="text" id="editOrgSlugInput" class="form-control" maxlength="64">
+        </div>
+        <div style="margin-top: 18px;">
+          <label class="form-label">Organization Members</label>
+          <table class="data-table">
+            <thead><tr><th>User</th><th>Email</th><th>Role</th></tr></thead>
+            <tbody id="orgMembersBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="App.closeModal('orgDetailsModal')">Close</button>
+        <button class="btn btn-primary" id="saveOrgDetailsBtn" onclick="App.saveOrgDetailsSubmit()">Save Changes</button>
       </div>
     </div>
   </div>
@@ -448,7 +488,7 @@
         </div>
       </div>
       <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
-        <button class="btn btn-sm" onclick="App.openModal('createOrgModal'); App.closeModal('authModal');" style="font-size: 12px; color: var(--accent-cyan);">
+        <button class="btn btn-sm" onclick="App.closeModal('authModal'); App.openCreateOrgModal();" style="font-size: 12px; color: var(--accent-cyan);">
           + Create New Organization
         </button>
         <button class="btn" onclick="App.closeModal('authModal')">Close</button>

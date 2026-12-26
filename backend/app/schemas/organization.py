@@ -9,6 +9,11 @@ class OrganizationCreateRequest(BaseModel):
     slug: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9\-]+$")
 
 
+class OrganizationUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=128)
+    slug: str | None = Field(default=None, min_length=2, max_length=64, pattern=r"^[a-z0-9\-]+$")
+
+
 class OrganizationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -32,4 +37,6 @@ class MembershipResponse(BaseModel):
     user_id: str
     role_id: str
     role_name: str | None = None
+    username: str | None = None
+    email: str | None = None
     created_at: datetime

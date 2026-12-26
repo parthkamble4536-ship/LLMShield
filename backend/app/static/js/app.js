@@ -114,7 +114,7 @@ const App = {
 
       selector.onchange = () => {
         if (selector.value === '__create_new__') {
-          this.openModal('createOrgModal');
+          this.openCreateOrgModal();
           selector.value = api.orgId || '';
           return;
         }
@@ -128,6 +128,43 @@ const App = {
     }
   },
 
+  openCreateOrgModal() {
+    const nameInput = document.getElementById('orgNameInput');
+    const slugInput = document.getElementById('orgSlugInput');
+    const errEl = document.getElementById('createOrgError');
+    if (nameInput) nameInput.value = '';
+    if (slugInput) {
+      slugInput.value = '';
+      delete slugInput.dataset.manual;
+    }
+    if (errEl) {
+      errEl.style.display = 'none';
+      errEl.textContent = '';
+    }
+    this.openModal('createOrgModal');
+  },
+
+  closeCreateOrgModal() {
+    this.closeModal('createOrgModal');
+    const nameInput = document.getElementById('orgNameInput');
+    const slugInput = document.getElementById('orgSlugInput');
+    if (nameInput) nameInput.value = '';
+    if (slugInput) {
+      slugInput.value = '';
+      delete slugInput.dataset.manual;
+    }
+  },
+
+  syncOrgSlugFromName(nameVal) {
+    const slugInput = document.getElementById('orgSlugInput');
+    if (!slugInput || slugInput.dataset.manual === 'true') return;
+    slugInput.value = (nameVal || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\-]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '');
+  },
+
   async createDefaultOrg() {
     try {
       const orgName = 'Default Organization';
@@ -136,7 +173,7 @@ const App = {
       api.orgId = newOrg.id;
       localStorage.setItem('llmshield_org_id', newOrg.id);
       window.showToast(`Default Organization created! (${newOrg.name})`, 'success');
-      this.closeModal('createOrgModal');
+      this.closeCreateOrgModal();
       await this.loadOrganizations();
       this.handleRoute();
     } catch (err) {
@@ -147,40 +184,111 @@ const App = {
   async createOrgSubmit() {
     const nameInput = document.getElementById('orgNameInput');
     const slugInput = document.getElementById('orgSlugInput');
-    const name = nameInput.value.trim() || 'Default Organization';
-    let slug = (slugInput.value.trim() || name)
-      .toLowerCase()
-      .replace(/[^a-z0-9\-]/g, '-')
-      .replace(/-+/g, '-')
-      .replace(/^-|-$/g, '');
-    if (!slug) slug = 'org-' + Math.random().toString(36).substring(2, 7);
+    const errEl = document.getElementById('createOrgError');
+    const submitBtn = document.getElementById('createOrgSubmitBtn');
+    const showErr = (msg) => {
+      if (errEl) {
+        errEl.textContent = msg;
+        errEl.style.display = 'block';
+      }
+      window.showToast(msg, 'error');
+    };
 
+    if (errEl) errEl.style.display = 'none';
+    const name = (nameInput?.value || '').trim();
+    const rawSlug = (slugInput?.value || '').trim();
+    if (name.length < 2 || name.length > 128) {
+      showErr('Organization Name is required (2–128 characters).');
+      return;
+    }
+    const slug = rawSlug || name.toLowerCase().replace(/[^a-z0-9\-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+    if (!/^[a-z0-9\-]{2,64}$/.test(slug)) {
+      showErr('Organization Slug must be 2–64 characters using lowercase letters, digits, or hyphens.');
+      return;
+    }
+
+    if (submitBtn) submitBtn.disabled = true;
     try {
       const newOrg = await api.createOrganization({ name, slug });
       window.showToast(`Organization "${newOrg.name}" created successfully!`, 'success');
-      this.closeModal('createOrgModal');
+      this.closeCreateOrgModal();
       api.orgId = newOrg.id;
       localStorage.setItem('llmshield_org_id', newOrg.id);
       await this.loadOrganizations();
       this.handleRoute();
     } catch (err) {
-      if (err.message && err.message.includes('slug')) {
-        try {
-          const retrySlug = `${slug}-${Math.random().toString(36).substring(2, 6)}`;
-          const newOrg = await api.createOrganization({ name, slug: retrySlug });
-          window.showToast(`Organization "${newOrg.name}" created!`, 'success');
-          this.closeModal('createOrgModal');
-          api.orgId = newOrg.id;
-          localStorage.setItem('llmshield_org_id', newOrg.id);
-          await this.loadOrganizations();
-          this.handleRoute();
-          return;
-        } catch (retryErr) {
-          window.showToast(retryErr.message || 'Failed to create organization', 'error');
-          return;
-        }
+      showErr(err.message || 'Failed to create organization');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  },
+
+  async openOrgDetailsModal() {
+    if (!api.orgId) {
+      window.showToast('No active organization selected. Create an organization first.', 'info');
+      this.openCreateOrgModal();
+      return;
+    }
+    const errEl = document.getElementById('orgDetailsError');
+    if (errEl) errEl.style.display = 'none';
+    try {
+      const [org, members] = await Promise.all([
+        api.getOrganization(api.orgId),
+        api.listOrganizationMembers(api.orgId),
+      ]);
+      document.getElementById('editOrgIdInput').value = org.id;
+      document.getElementById('editOrgNameInput').value = org.name;
+      document.getElementById('editOrgSlugInput').value = org.slug;
+      const tbody = document.getElementById('orgMembersBody');
+      if (tbody) {
+        tbody.innerHTML = members.map(m => `
+          <tr>
+            <td>${this.escape(m.username || m.user_id.substring(0, 8))}</td>
+            <td><code>${this.escape(m.email || '—')}</code></td>
+            <td><span class="badge badge-info">${this.escape(m.role_name || 'MEMBER')}</span></td>
+          </tr>
+        `).join('');
       }
-      window.showToast(err.message || 'Failed to create organization', 'error');
+      this.openModal('orgDetailsModal');
+    } catch (err) {
+      window.showToast(`Failed to load organization details: ${err.message}`, 'error');
+    }
+  },
+
+  async saveOrgDetailsSubmit() {
+    const errEl = document.getElementById('orgDetailsError');
+    const saveBtn = document.getElementById('saveOrgDetailsBtn');
+    const orgId = document.getElementById('editOrgIdInput')?.value;
+    const name = (document.getElementById('editOrgNameInput')?.value || '').trim();
+    const slug = (document.getElementById('editOrgSlugInput')?.value || '').trim();
+    const showErr = (msg) => {
+      if (errEl) {
+        errEl.textContent = msg;
+        errEl.style.display = 'block';
+      }
+      window.showToast(msg, 'error');
+    };
+    if (errEl) errEl.style.display = 'none';
+    if (!orgId) return;
+    if (name.length < 2 || name.length > 128) {
+      showErr('Organization Name must be 2–128 characters.');
+      return;
+    }
+    if (!/^[a-z0-9\-]{2,64}$/.test(slug)) {
+      showErr('Organization Slug must be 2–64 lowercase alphanumeric/hyphen characters.');
+      return;
+    }
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      const updated = await api.updateOrganization(orgId, { name, slug });
+      window.showToast(`Organization "${updated.name}" updated successfully!`, 'success');
+      this.closeModal('orgDetailsModal');
+      await this.loadOrganizations();
+      this.handleRoute();
+    } catch (err) {
+      showErr(err.message || 'Failed to update organization');
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
     }
   },
 

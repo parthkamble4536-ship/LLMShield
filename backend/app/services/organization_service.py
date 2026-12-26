@@ -204,6 +204,43 @@ def create_organization(session: Session, name: str, slug: str, creator: User) -
     return org
 
 
+def update_organization(
+    session: Session,
+    org_id: str,
+    acting_user: User,
+    name: str | None = None,
+    slug: str | None = None,
+) -> Organization:
+    """Update organization name and/or slug with uniqueness enforcement."""
+    org = session.query(Organization).filter_by(id=org_id).first()
+    if not org:
+        raise LLMShieldError(f"Organization '{org_id}' not found.")
+
+    if slug is not None and slug != org.slug:
+        conflict = session.query(Organization).filter(
+            Organization.slug == slug,
+            Organization.id != org_id,
+        ).first()
+        if conflict:
+            raise LLMShieldError(f"Organization slug '{slug}' already exists.", extra={"field": "slug"})
+        org.slug = slug
+
+    if name is not None:
+        org.name = name
+
+    session.flush()
+    record_audit_log(
+        session=session,
+        org_id=org.id,
+        user_id=acting_user.id,
+        action="ORGANIZATION_UPDATED",
+        resource_type="organization",
+        resource_id=org.id,
+        details={"name": org.name, "slug": org.slug},
+    )
+    return org
+
+
 def add_organization_member(
     session: Session,
     org_id: str,

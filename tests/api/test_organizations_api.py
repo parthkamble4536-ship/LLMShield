@@ -90,3 +90,84 @@ def test_add_member_requires_invite_permission(
     )
     assert attempt_resp.status_code == 403
     assert "missing required privilege 'user:invite'" in attempt_resp.json()["detail"]
+
+
+def test_get_and_update_organization_details_and_isolation(
+    client: TestClient,
+    org_admin_context: dict[str, str],
+):
+    """Stage D: Verify GET/PATCH organization details, validation, RBAC, and tenant isolation."""
+    headers = {
+        "Authorization": org_admin_context["Authorization"],
+        "X-Organization-ID": org_admin_context["org_id"],
+    }
+    org_id = org_admin_context["org_id"]
+
+    # 1. Get details
+    get_resp = client.get(f"/api/v1/organizations/{org_id}", headers=headers)
+    assert get_resp.status_code == 200
+    assert get_resp.json()["id"] == org_id
+
+    # 2. Update organization name and slug
+    patch_resp = client.patch(
+        f"/api/v1/organizations/{org_id}",
+        headers=headers,
+        json={"name": "Acme Defense Renamed", "slug": "acme-defense-renamed"},
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["name"] == "Acme Defense Renamed"
+    assert patch_resp.json()["slug"] == "acme-defense-renamed"
+
+    # 3. Verify persistence via GET
+    verify_resp = client.get(f"/api/v1/organizations/{org_id}", headers=headers)
+    assert verify_resp.status_code == 200
+    assert verify_resp.json()["name"] == "Acme Defense Renamed"
+
+    # 4. Invalid slug rejected (422)
+    bad_slug = client.patch(
+        f"/api/v1/organizations/{org_id}",
+        headers=headers,
+        json={"slug": "INVALID SLUG!"},
+    )
+    assert bad_slug.status_code == 422
+
+    # 5. Create second org and verify duplicate slug rejection + cross-tenant 403 isolation
+    org2_resp = client.post(
+        "/api/v1/organizations/",
+        headers={"Authorization": org_admin_context["Authorization"]},
+        json={"name": "Second Tenant", "slug": "second-tenant-org"},
+    )
+    assert org2_resp.status_code == 201
+    org2_id = org2_resp.json()["id"]
+
+    dup_patch = client.patch(
+        f"/api/v1/organizations/{org_id}",
+        headers=headers,
+        json={"slug": "second-tenant-org"},
+    )
+    assert dup_patch.status_code == 400
+
+    cross_tenant_get = client.get(f"/api/v1/organizations/{org2_id}", headers=headers)
+    assert cross_tenant_get.status_code == 403
+
+    # 6. Non-admin member cannot PATCH organization (403)
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"username": "auditor_orgtest", "email": "aud@orgtest.com", "password": "StrongPassword123#"},
+    )
+    aud_id = reg.json()["id"]
+    client.post(
+        f"/api/v1/organizations/{org_id}/members",
+        headers=headers,
+        json={"user_id": aud_id, "role_name": "AUDITOR"},
+    )
+    aud_token = client.post(
+        "/api/v1/auth/login",
+        json={"username_or_email": "auditor_orgtest", "password": "StrongPassword123#"},
+    ).json()["access_token"]
+    aud_patch = client.patch(
+        f"/api/v1/organizations/{org_id}",
+        headers={"Authorization": f"Bearer {aud_token}", "X-Organization-ID": org_id},
+        json={"name": "Unauthorized Rename"},
+    )
+    assert aud_patch.status_code == 403

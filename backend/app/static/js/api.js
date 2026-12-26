@@ -112,6 +112,21 @@ class ApiClient {
     });
   }
 
+  async getOrganization(orgId) {
+    return await this.request(`/api/v1/organizations/${orgId}`);
+  }
+
+  async updateOrganization(orgId, orgData) {
+    return await this.request(`/api/v1/organizations/${orgId}`, {
+      method: 'PATCH',
+      body: orgData,
+    });
+  }
+
+  async listOrganizationMembers(orgId) {
+    return await this.request(`/api/v1/organizations/${orgId}/members`);
+  }
+
   // Dashboard
   async getDashboardSummary() {
     return await this.request('/api/v1/dashboard/summary');
