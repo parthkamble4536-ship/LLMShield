@@ -37,8 +37,9 @@ class ApiClient {
       ...options.headers,
     };
 
-    if (this.token) {
-      headers['Authorization'] = `Bearer ${this.token}`;
+    const requestToken = this.token;
+    if (requestToken) {
+      headers['Authorization'] = `Bearer ${requestToken}`;
     }
 
     if (this.orgId) {
@@ -56,8 +57,8 @@ class ApiClient {
       const response = await fetch(url, { ...options, headers });
 
       if (response.status === 401) {
-        // Token expired or invalid
-        if (this.token) {
+        // Only invalidate session if this response belongs to the active token
+        if (this.token && this.token === requestToken) {
           this.clearSession();
           window.showToast('Session expired. Please sign in.', 'error');
           window.dispatchEvent(new CustomEvent('auth-required'));
@@ -256,8 +257,9 @@ class ApiClient {
   // Reports
   async fetchAuthenticatedBlob(url) {
     const headers = {};
-    if (this.token) {
-      headers['Authorization'] = `Bearer ${this.token}`;
+    const requestToken = this.token;
+    if (requestToken) {
+      headers['Authorization'] = `Bearer ${requestToken}`;
     }
     if (this.orgId) {
       headers['X-Organization-ID'] = this.orgId;
@@ -265,7 +267,7 @@ class ApiClient {
 
     const response = await fetch(url, { headers });
     if (response.status === 401) {
-      if (this.token) {
+      if (this.token && this.token === requestToken) {
         this.clearSession();
         window.showToast('Session expired. Please sign in.', 'error');
         window.dispatchEvent(new CustomEvent('auth-required'));

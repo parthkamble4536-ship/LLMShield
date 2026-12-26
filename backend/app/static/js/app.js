@@ -6,11 +6,13 @@
 const App = {
   currentView: 'dashboard',
   currentAssessmentId: null,
+  _authReadyPromise: null,
 
   async init() {
     this.bindEvents();
-    await this.checkAuth();
-    this.handleRoute();
+    this._authReadyPromise = this.checkAuth();
+    await this._authReadyPromise;
+    await this.handleRoute();
   },
 
   bindEvents() {
@@ -182,7 +184,10 @@ const App = {
     }
   },
 
-  handleRoute() {
+  async handleRoute() {
+    if (this._authReadyPromise) {
+      await this._authReadyPromise;
+    }
     const hash = window.location.hash.replace('#', '') || 'dashboard';
     this.navigateTo(hash);
   },
@@ -496,41 +501,65 @@ const App = {
     window.location.hash = 'reports';
   },
 
-  reportAction(format, openInNewTab = false) {
+  async openAuthenticatedReport(url, filename, openInApp = false) {
+    try {
+      window.showToast(`Generating ${filename}...`, 'info');
+      const blob = await api.fetchAuthenticatedBlob(url);
+      if (openInApp) {
+        const htmlContent = await blob.text();
+        const frame = document.getElementById('reportPreviewFrame');
+        const titleEl = document.getElementById('reportPreviewTitle');
+        if (frame) {
+          frame.srcdoc = htmlContent;
+        }
+        if (titleEl) {
+          titleEl.textContent = `Interactive HTML Report — ${filename}`;
+        }
+        this.openModal('reportPreviewModal');
+        return;
+      }
+
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    } catch (err) {
+      window.showToast(`Failed to load report: ${err.message}`, 'error');
+    }
+  },
+
+  async reportAction(format, openInNewTab = false) {
     const selector = document.getElementById('reportAssessmentSelector');
     const assessmentId = (selector && selector.value) ? selector.value : this.currentAssessmentId;
     if (!assessmentId) {
       window.showToast('Please select an assessment first.', 'error');
       return;
     }
-    const token = api.token;
-    const orgId = api.orgId;
-    const authParams = token ? `?token=${encodeURIComponent(token)}${orgId ? `&org_id=${encodeURIComponent(orgId)}` : ''}` : '';
-
+    const shortId = assessmentId.substring(0, 8);
     let url;
+    let filename;
     if (format === 'html') {
-      const downloadParam = openInNewTab ? '' : (authParams ? '&download=true' : '?download=true');
-      url = `${api.baseUrl}/api/v1/assessments/${assessmentId}/report/html${authParams}${downloadParam}`;
+      url = api.getReportHtmlUrl(assessmentId, !openInNewTab);
+      filename = `llmshield-report-${shortId}.html`;
     } else if (format === 'pdf') {
-      url = `${api.baseUrl}/api/v1/assessments/${assessmentId}/report/pdf${authParams}`;
+      url = api.getReportPdfUrl(assessmentId);
+      filename = `llmshield-report-${shortId}.pdf`;
     } else if (format === 'json') {
-      url = `${api.baseUrl}/api/v1/assessments/${assessmentId}/report/json${authParams}${authParams ? '&download=true' : '?download=true'}`;
+      url = api.getReportJsonUrl(assessmentId, true);
+      filename = `llmshield-report-${shortId}.json`;
     } else if (format === 'csv') {
-      url = `${api.baseUrl}/api/v1/assessments/${assessmentId}/report/csv${authParams}`;
+      url = api.getReportCsvUrl(assessmentId);
+      filename = `llmshield-findings-${shortId}.csv`;
     } else {
       window.showToast('Unknown report format.', 'error');
       return;
     }
 
-    if (openInNewTab) {
-      window.open(url, '_blank');
-    } else {
-      const a = document.createElement('a');
-      a.href = url;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    }
+    await this.openAuthenticatedReport(url, filename, openInNewTab);
   },
 
   updateReportActions(assessmentId) {

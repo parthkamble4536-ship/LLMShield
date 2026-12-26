@@ -123,3 +123,13 @@ def test_get_current_user_unauthorized(client: TestClient):
     """Test GET /api/v1/auth/me without token returns HTTP 401."""
     resp = client.get("/api/v1/auth/me")
     assert resp.status_code == 401
+
+
+def test_query_parameter_token_rejected(
+    client: TestClient,
+    auth_headers: dict[str, str],
+):
+    """Security regression (CWE-598): Bearer JWTs in query parameters must be rejected."""
+    raw_token = auth_headers["Authorization"].split(" ", 1)[1]
+    resp = client.get(f"/api/v1/auth/me?token={raw_token}")
+    assert resp.status_code == 401
