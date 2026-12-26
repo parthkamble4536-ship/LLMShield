@@ -143,3 +143,8 @@ Comprehensive engineering specifications and operational manuals are available i
 
 ## 🔒 Security & Privacy Notice
 LLMShield operates strictly in standalone-first mode. All vulnerability determinations are 100% deterministic and local. Outbound communication occurs exclusively when testing authorized external targets or when explicitly requesting Gemini Advisory insights with full data sanitization.
+
+---
+
+## 📄 License
+Licensed under the **MIT License** — Copyright (c) 2026 **Parth Kamble**. See [LICENSE](LICENSE) for details.

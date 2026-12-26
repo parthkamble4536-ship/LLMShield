@@ -12,7 +12,7 @@
 LLMShield utilizes third-party open-source libraries governed by commercially viable permissive licenses
 (MIT, Apache 2.0, BSD-3-Clause, ISC, PSF-2.0, and MPL-2.0).
 All components are dynamically linked or imported as external modules; no copyleft licenses (GPL, AGPL)
-are incorporated into the proprietary LLMShield codebase.
+are incorporated into the LLMShield codebase.
 
 ---
 
