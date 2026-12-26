@@ -16,7 +16,7 @@ class TargetCreateRequest(BaseModel):
 
 
 class TargetUpdateRequest(BaseModel):
-    name: str | None = None
+    name: str | None = Field(default=None, min_length=2, max_length=128)
     endpoint_url: str | None = None
     auth_token: str | None = None
     max_rpm: int | None = Field(default=None, ge=1, le=1000)
@@ -33,6 +33,7 @@ class TargetResponse(BaseModel):
     network_boundary: str
     endpoint_url: str
     has_encrypted_token: bool
+    authorization_status: str = "UNVERIFIED"
     max_rpm: int
     timeout_seconds: int
     created_by: str | None

@@ -141,3 +141,50 @@ def test_target_update_and_delete(
     # Confirm it no longer exists
     get_again = client.get(f"/api/v1/targets/{target_id}", headers=headers)
     assert get_again.status_code == 404
+
+
+def test_target_authorization_status_lifecycle(
+    client: TestClient,
+    org_admin_context: dict[str, str],
+):
+    """Verify authorization_status accurately tracks UNVERIFIED -> AUTHORIZED -> REVOKED."""
+    headers = {
+        "Authorization": org_admin_context["Authorization"],
+        "X-Organization-ID": org_admin_context["org_id"],
+    }
+    created = client.post(
+        "/api/v1/targets/",
+        headers=headers,
+        json={
+            "name": "Lifecycle Auth Target",
+            "target_type": "SIMULATED",
+            "network_boundary": "INTERNAL_AUTHORIZED",
+            "endpoint_url": "https://sim.internal/chat",
+        },
+    )
+    assert created.status_code == 201
+    target_id = created.json()["id"]
+    assert created.json()["authorization_status"] == "UNVERIFIED"
+
+    grant = client.post(
+        f"/api/v1/targets/{target_id}/authorizations",
+        headers=headers,
+        json={
+            "authorization_type": "DCV_CHALLENGE",
+            "authorization_nonce": "nonce-lifecycle-test-123456",
+            "permitted_scopes": {"permitted_categories": ["ALL"]},
+            "valid_days": 30,
+        },
+    )
+    assert grant.status_code == 201
+
+    after_grant = client.get(f"/api/v1/targets/{target_id}", headers=headers)
+    assert after_grant.status_code == 200
+    assert after_grant.json()["authorization_status"] == "AUTHORIZED"
+
+    revoke = client.post(f"/api/v1/targets/{target_id}/revoke?reason=Audit+test", headers=headers)
+    assert revoke.status_code == 200
+
+    after_revoke = client.get(f"/api/v1/targets/{target_id}", headers=headers)
+    assert after_revoke.status_code == 200
+    assert after_revoke.json()["authorization_status"] == "REVOKED"

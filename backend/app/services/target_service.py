@@ -79,7 +79,14 @@ def update_target(
 ) -> Target:
     """Update target properties."""
     target = get_target(session, org_id, target_id)
-    if name:
+    if name and name != target.name:
+        dup = session.query(Target).filter(
+            Target.org_id == org_id,
+            Target.name == name,
+            Target.id != target_id,
+        ).first()
+        if dup:
+            raise LLMShieldError(f"Target '{name}' already exists in this organization.", extra={"field": "name"})
         target.name = name
     if endpoint_url:
         target.endpoint_url = endpoint_url

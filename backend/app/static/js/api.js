@@ -148,8 +148,30 @@ class ApiClient {
     });
   }
 
+  async updateTarget(targetId, targetData) {
+    return await this.request(`/api/v1/targets/${targetId}`, {
+      method: 'PUT',
+      body: targetData,
+    });
+  }
+
+  async deleteTarget(targetId) {
+    return await this.request(`/api/v1/targets/${targetId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async validateTargetConnection(targetId) {
+    return await this.request(`/api/v1/targets/${targetId}/validate-connection`, {
+      method: 'POST',
+    });
+  }
+
   async issueTargetAuthorization(targetId, data = {}) {
-    const nonce = 'auth-nonce-' + Math.random().toString(36).substring(2, 10);
+    const randPart = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 16)
+      : (Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2)).slice(0, 16);
+    const nonce = `auth-nonce-${randPart}`;
     return await this.request(`/api/v1/targets/${targetId}/authorizations`, {
       method: 'POST',
       body: {
@@ -171,10 +193,9 @@ class ApiClient {
     return await this.issueTargetAuthorization(targetId, authData);
   }
 
-  async revokeTargetAuth(targetId, authorizationId, reason) {
-    return await this.request(`/api/v1/targets/${targetId}/authorizations/${authorizationId}/revoke`, {
+  async revokeTargetAuth(targetId, reason = 'Administrative revocation') {
+    return await this.request(`/api/v1/targets/${targetId}/revoke?reason=${encodeURIComponent(reason)}`, {
       method: 'POST',
-      body: { reason },
     });
   }
 

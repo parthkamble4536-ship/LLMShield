@@ -38,6 +38,25 @@ class Target(Base):
         """Check whether target has encrypted credentials stored at rest."""
         return bool(self.encrypted_auth_token)
 
+    @property
+    def authorization_status(self) -> str:
+        """Compute current real authorization grant status for this target."""
+        grants = self.authorizations or []
+        if not grants:
+            return "UNVERIFIED"
+        now = datetime.now(timezone.utc)
+
+        def _to_utc(dt: datetime) -> datetime:
+            return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+        if any(g.status == "ACTIVE" and _to_utc(g.expires_at) > now for g in grants):
+            return "AUTHORIZED"
+        if any(g.status == "REVOKED" for g in grants):
+            return "REVOKED"
+        if any(g.status == "EXPIRED" or _to_utc(g.expires_at) <= now for g in grants):
+            return "EXPIRED"
+        return "UNVERIFIED"
+
     __table_args__ = (
         UniqueConstraint("org_id", "name", name="uq_target_org_name"),
     )

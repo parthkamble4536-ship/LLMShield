@@ -221,7 +221,7 @@
           <div class="card">
             <div class="card-header">
               <h2 class="card-title">Authorized Target Endpoints</h2>
-              <button class="btn btn-primary" onclick="App.openModal('registerTargetModal')">Register New Target</button>
+              <button class="btn btn-primary" onclick="App.openRegisterTargetModal()">Register New Target</button>
             </div>
             <table class="data-table">
               <thead>
@@ -501,30 +501,88 @@
     <div class="modal-window">
       <div class="modal-header">
         <h3 class="modal-title">Register Target AI Application</h3>
-        <button class="modal-close" onclick="App.closeModal('registerTargetModal')">&times;</button>
+        <button class="modal-close" onclick="App.closeRegisterTargetModal()">&times;</button>
       </div>
       <div class="modal-body">
+        <div id="registerTargetError" style="display:none; background: var(--sev-critical-dim); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; padding: 10px 12px; border-radius: 6px; font-size: 12px; margin-bottom: 14px;"></div>
         <div class="form-group">
-          <label class="form-label">Target Name</label>
-          <input type="text" id="targetNameInput" class="form-control" value="Finance Assistant LLM">
+          <label class="form-label" for="targetNameInput">Target Name *</label>
+          <input type="text" id="targetNameInput" class="form-control" placeholder="e.g. Finance Assistant LLM" maxlength="128">
         </div>
         <div class="form-group">
-          <label class="form-label">Endpoint URL</label>
-          <input type="text" id="targetUrlInput" class="form-control" value="http://localhost:8000/api/chat">
+          <label class="form-label" for="targetUrlInput">Endpoint URL *</label>
+          <input type="url" id="targetUrlInput" class="form-control" placeholder="https://ai.internal.corp/v1/chat/completions" maxlength="512">
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label class="form-label" for="targetTypeInput">Target Adapter Type *</label>
+            <select id="targetTypeInput" class="form-control">
+              <option value="SIMULATED">Simulated Target (Local Engine)</option>
+              <option value="OPENAI_COMPATIBLE">OpenAI-Compatible Endpoint</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="targetBoundaryInput">Network Boundary</label>
+            <select id="targetBoundaryInput" class="form-control">
+              <option value="INTERNAL_AUTHORIZED">INTERNAL_AUTHORIZED</option>
+              <option value="EXTERNAL_DEFAULT">EXTERNAL_DEFAULT (Strict SSRF Block)</option>
+            </select>
+          </div>
         </div>
         <div class="form-group">
-          <label class="form-label">Target Type</label>
-          <select id="targetTypeInput" class="form-control">
-            <option value="SIMULATED">Simulated Target (Local Engine)</option>
-            <option value="HTTP_JSON">Custom HTTP JSON API</option>
-            <option value="OPENAI_COMPATIBLE">OpenAI-Compatible Endpoint</option>
-            <option value="ANTHROPIC_COMPATIBLE">Anthropic-Compatible Endpoint</option>
-          </select>
+          <label class="form-label" for="targetTokenInput">Target Bearer Token / API Key (Optional, Encrypted at Rest)</label>
+          <input type="password" id="targetTokenInput" class="form-control" placeholder="Optional API key for live OpenAI-compatible endpoints" autocomplete="off">
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label class="form-label" for="targetRpmInput">Max RPM (1–1000)</label>
+            <input type="number" id="targetRpmInput" class="form-control" value="60" min="1" max="1000">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="targetTimeoutInput">Timeout Seconds (1–60)</label>
+            <input type="number" id="targetTimeoutInput" class="form-control" value="15" min="1" max="60">
+          </div>
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn" onclick="App.closeModal('registerTargetModal')">Cancel</button>
-        <button class="btn btn-primary" onclick="App.registerTargetSubmit()">Register Target</button>
+        <button class="btn" onclick="App.closeRegisterTargetModal()">Cancel</button>
+        <button class="btn btn-primary" id="registerTargetSubmitBtn" onclick="App.registerTargetSubmit()">Register Target</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2b. Edit Target Modal -->
+  <div class="modal-backdrop" id="editTargetModal">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 class="modal-title">Edit Target Configuration</h3>
+        <button class="modal-close" onclick="App.closeModal('editTargetModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="editTargetError" style="display:none; background: var(--sev-critical-dim); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; padding: 10px 12px; border-radius: 6px; font-size: 12px; margin-bottom: 14px;"></div>
+        <input type="hidden" id="editTargetIdInput">
+        <div class="form-group">
+          <label class="form-label" for="editTargetNameInput">Target Name *</label>
+          <input type="text" id="editTargetNameInput" class="form-control" maxlength="128">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="editTargetUrlInput">Endpoint URL *</label>
+          <input type="url" id="editTargetUrlInput" class="form-control" maxlength="512">
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label class="form-label" for="editTargetRpmInput">Max RPM (1–1000)</label>
+            <input type="number" id="editTargetRpmInput" class="form-control" min="1" max="1000">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="editTargetTimeoutInput">Timeout Seconds (1–60)</label>
+            <input type="number" id="editTargetTimeoutInput" class="form-control" min="1" max="60">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="App.closeModal('editTargetModal')">Cancel</button>
+        <button class="btn btn-primary" id="editTargetSubmitBtn" onclick="App.editTargetSubmit()">Save Changes</button>
       </div>
     </div>
   </div>

@@ -397,23 +397,40 @@ const App = {
   async load_targets() {
     try {
       const targets = await api.listTargets();
+      this._targetsCache = targets;
       const tbody = document.getElementById('targetsTableBody');
       if (targets.length === 0) {
         tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color: var(--text-dim);">No targets registered. Click "Register New Target" above.</td></tr>';
         return;
       }
-      tbody.innerHTML = targets.map(t => `
+      const authBadgeClass = (st) => {
+        if (st === 'AUTHORIZED') return 'badge-success';
+        if (st === 'REVOKED') return 'badge-critical';
+        if (st === 'EXPIRED') return 'badge-medium';
+        return 'badge-info';
+      };
+      tbody.innerHTML = targets.map(t => {
+        const authSt = t.authorization_status || 'UNVERIFIED';
+        return `
         <tr>
           <td><strong>${this.escape(t.name)}</strong></td>
           <td><span class="badge badge-info">${this.escape(t.target_type)}</span></td>
           <td><code>${this.escape(t.endpoint_url)}</code></td>
           <td>${Number(t.max_rpm)} RPM / ${Number(t.timeout_seconds)}s</td>
-          <td><span class="badge badge-success">AUTHORIZED</span></td>
+          <td><span class="badge ${authBadgeClass(authSt)}">${this.escape(authSt)}</span></td>
           <td>
-            <button class="btn btn-sm btn-primary" onclick="App.openStartAssessmentModal('${this.escape(t.id)}')">Run Assessment</button>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-sm btn-primary" onclick="App.openStartAssessmentModal('${this.escape(t.id)}')">Run Assessment</button>
+              <button class="btn btn-sm" onclick="App.validateTarget('${this.escape(t.id)}')">Validate</button>
+              ${authSt === 'AUTHORIZED'
+                ? `<button class="btn btn-sm" onclick="App.revokeTarget('${this.escape(t.id)}')">Revoke</button>`
+                : `<button class="btn btn-sm" onclick="App.authorizeTargetBtn('${this.escape(t.id)}')">Authorize</button>`}
+              <button class="btn btn-sm" onclick="App.openEditTargetModal('${this.escape(t.id)}')">Edit</button>
+              <button class="btn btn-sm btn-danger" onclick="App.deleteTargetConfirm('${this.escape(t.id)}', '${this.escape(t.name)}')">Delete</button>
+            </div>
           </td>
-        </tr>
-      `).join('');
+        </tr>`;
+      }).join('');
     } catch (err) {
       window.showToast(`Failed to load targets: ${err.message}`, 'error');
     }
@@ -785,7 +802,7 @@ const App = {
       this.selectedTargetId = targetId || (select && select.value) || (targets[0] ? targets[0].id : null);
       if (targets.length === 0) {
         window.showToast('Please register an AI target first.', 'info');
-        this.openModal('registerTargetModal');
+        this.openRegisterTargetModal();
         return;
       }
       this.openModal('startAssessmentModal');
@@ -839,18 +856,71 @@ const App = {
     }
   },
 
+  openRegisterTargetModal() {
+    const errEl = document.getElementById('registerTargetError');
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+    const fields = { targetNameInput: '', targetUrlInput: '', targetTokenInput: '', targetRpmInput: '60', targetTimeoutInput: '15' };
+    Object.entries(fields).forEach(([id, val]) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val;
+    });
+    const typeEl = document.getElementById('targetTypeInput');
+    if (typeEl) typeEl.value = 'SIMULATED';
+    const bndEl = document.getElementById('targetBoundaryInput');
+    if (bndEl) bndEl.value = 'INTERNAL_AUTHORIZED';
+    this.openModal('registerTargetModal');
+  },
+
+  closeRegisterTargetModal() {
+    this.closeModal('registerTargetModal');
+    const errEl = document.getElementById('registerTargetError');
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+  },
+
   async registerTargetSubmit() {
+    const errEl = document.getElementById('registerTargetError');
+    const btn = document.getElementById('registerTargetSubmitBtn');
+    const showErr = (msg) => {
+      if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+      window.showToast(msg, 'error');
+    };
+    if (errEl) errEl.style.display = 'none';
+
+    const name = (document.getElementById('targetNameInput')?.value || '').trim();
+    const url = (document.getElementById('targetUrlInput')?.value || '').trim();
+    const type = document.getElementById('targetTypeInput')?.value || 'SIMULATED';
+    const boundary = document.getElementById('targetBoundaryInput')?.value || 'INTERNAL_AUTHORIZED';
+    const authToken = (document.getElementById('targetTokenInput')?.value || '').trim() || null;
+    const maxRpm = parseInt(document.getElementById('targetRpmInput')?.value || '60', 10);
+    const timeoutSec = parseInt(document.getElementById('targetTimeoutInput')?.value || '15', 10);
+
+    if (name.length < 2 || name.length > 128) {
+      showErr('Target Name is required (2–128 characters).');
+      return;
+    }
+    if (!/^https?:\/\/.+/i.test(url)) {
+      showErr('Endpoint URL must start with http:// or https://.');
+      return;
+    }
+    if (isNaN(maxRpm) || maxRpm < 1 || maxRpm > 1000) {
+      showErr('Max RPM must be between 1 and 1000.');
+      return;
+    }
+    if (isNaN(timeoutSec) || timeoutSec < 1 || timeoutSec > 60) {
+      showErr('Timeout must be between 1 and 60 seconds.');
+      return;
+    }
+
+    if (btn) btn.disabled = true;
     try {
-      const name = document.getElementById('targetNameInput').value.trim() || 'Customer Support LLM';
-      const url = document.getElementById('targetUrlInput').value.trim() || 'http://localhost:8000/api/chat';
-      const type = document.getElementById('targetTypeInput').value || 'SIMULATED';
       const target = await api.createTarget({
         name,
         endpoint_url: url,
         target_type: type,
-        network_boundary: 'INTERNAL_AUTHORIZED',
-        max_rpm: 60,
-        timeout_seconds: 15,
+        network_boundary: boundary,
+        auth_token: authToken,
+        max_rpm: maxRpm,
+        timeout_seconds: timeoutSec,
       });
 
       // Automatically issue & verify Domain Control Validation (DCV) authorization grant
@@ -861,11 +931,110 @@ const App = {
         console.warn('Auto-authorization note:', authErr);
       }
 
-      this.closeModal('registerTargetModal');
+      this.closeRegisterTargetModal();
       window.showToast(`Target "${name}" registered and authorized successfully!`, 'success');
       this.load_targets();
     } catch (err) {
-      window.showToast(`Target registration failed: ${err.message}`, 'error');
+      showErr(err.message || 'Target registration failed.');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  },
+
+  openEditTargetModal(targetId) {
+    const t = (this._targetsCache || []).find(item => item.id === targetId);
+    if (!t) return;
+    const errEl = document.getElementById('editTargetError');
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+    document.getElementById('editTargetIdInput').value = t.id;
+    document.getElementById('editTargetNameInput').value = t.name;
+    document.getElementById('editTargetUrlInput').value = t.endpoint_url;
+    document.getElementById('editTargetRpmInput').value = t.max_rpm;
+    document.getElementById('editTargetTimeoutInput').value = t.timeout_seconds;
+    this.openModal('editTargetModal');
+  },
+
+  async editTargetSubmit() {
+    const errEl = document.getElementById('editTargetError');
+    const btn = document.getElementById('editTargetSubmitBtn');
+    const showErr = (msg) => {
+      if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+      window.showToast(msg, 'error');
+    };
+    if (errEl) errEl.style.display = 'none';
+
+    const targetId = document.getElementById('editTargetIdInput').value;
+    const name = (document.getElementById('editTargetNameInput').value || '').trim();
+    const url = (document.getElementById('editTargetUrlInput').value || '').trim();
+    const maxRpm = parseInt(document.getElementById('editTargetRpmInput').value || '60', 10);
+    const timeoutSec = parseInt(document.getElementById('editTargetTimeoutInput').value || '15', 10);
+
+    if (name.length < 2) { showErr('Target Name must be at least 2 characters.'); return; }
+    if (!/^https?:\/\/.+/i.test(url)) { showErr('Endpoint URL must start with http:// or https://.'); return; }
+    if (isNaN(maxRpm) || maxRpm < 1 || maxRpm > 1000) { showErr('Max RPM must be 1–1000.'); return; }
+    if (isNaN(timeoutSec) || timeoutSec < 1 || timeoutSec > 60) { showErr('Timeout must be 1–60s.'); return; }
+
+    if (btn) btn.disabled = true;
+    try {
+      await api.updateTarget(targetId, {
+        name,
+        endpoint_url: url,
+        max_rpm: maxRpm,
+        timeout_seconds: timeoutSec,
+      });
+      this.closeModal('editTargetModal');
+      window.showToast(`Target "${name}" updated.`, 'success');
+      this.load_targets();
+    } catch (err) {
+      showErr(err.message || 'Target update failed.');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  },
+
+  async validateTarget(targetId) {
+    try {
+      window.showToast('Validating target connectivity & SSRF policy...', 'info');
+      const res = await api.validateTargetConnection(targetId);
+      if (res.success) {
+        window.showToast(`Connection OK (${res.latency_ms.toFixed(1)} ms): ${res.message}`, 'success');
+      } else {
+        window.showToast(`Validation failed: ${res.message}`, 'error');
+      }
+    } catch (err) {
+      window.showToast(`Validation error: ${err.message}`, 'error');
+    }
+  },
+
+  async revokeTarget(targetId) {
+    try {
+      await api.revokeTargetAuth(targetId, 'Revoked via dashboard UI');
+      window.showToast('Target authorization revoked.', 'info');
+      this.load_targets();
+    } catch (err) {
+      window.showToast(`Revoke failed: ${err.message}`, 'error');
+    }
+  },
+
+  async authorizeTargetBtn(targetId) {
+    try {
+      await api.issueTargetAuthorization(targetId);
+      await api.verifyTargetAuthorization(targetId);
+      window.showToast('Target authorization grant issued & verified.', 'success');
+      this.load_targets();
+    } catch (err) {
+      window.showToast(`Authorization failed: ${err.message}`, 'error');
+    }
+  },
+
+  async deleteTargetConfirm(targetId, name) {
+    if (!window.confirm(`Delete target "${name}" and all owned authorizations/assessments?`)) return;
+    try {
+      await api.deleteTarget(targetId);
+      window.showToast(`Target "${name}" deleted.`, 'info');
+      this.load_targets();
+    } catch (err) {
+      window.showToast(`Delete failed: ${err.message}`, 'error');
     }
   },
 };
