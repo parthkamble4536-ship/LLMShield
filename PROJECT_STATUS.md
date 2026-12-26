@@ -1,20 +1,20 @@
 # Project Status — LLMShield
 **Enterprise AI Security Testing & Red Teaming Platform**
-*Last Updated: 2026-11-25 | Milestone: Phase 10 Stage 2 Native Linux & Kali Deployment Readiness Completed*
+*Last Updated: 2026-12-27 | Milestone: Windows Functional Stabilization & GUI Audit Completed*
 
 ---
 
 ## 1. Project Health & Workspace Verification
 
-- **Current Milestone:** **Phase 10 — Stage 2: Native Linux/Kali Deployment Readiness, Compatibility Engineering, Installation Hardening & Automated Verification** (COMPLETED & VERIFIED)
-- **Overall Status:** **STAGE 2 COMPLETE — READY FOR PHYSICAL KALI VERIFICATION ON DEDICATED HARDWARE**
+- **Current Milestone:** **Windows Functional Audit, GUI Validation, Bug Remediation, Product Stabilization & Milestone GitHub Sync** (COMPLETED & VERIFIED)
+- **Overall Status:** **WINDOWS READY — NATIVE KALI PHYSICAL VERIFICATION PENDING ON DEDICATED HARDWARE**
 - **Authorized Workspace:** `D:\Projects\LLMShield`
-- **Isolation Confirmation:** **100% Isolated.** Sibling projects (`TriageHound`, `AEGIS-Recon`, `ForenSight`) remain completely untouched and outside working scope.
-- **Git Repository:** Branch `main`, commits preserved.
-- **Docker Environment:** Windows Docker Desktop 4.100.1, Engine 29.9.3, WSL2 backend, context `desktop-linux`. Docker storage strictly maintained on `D:\DockerDesktopStorage\DockerDesktopWSL`.
-- **Test Metrics:** **248 automated tests passed in 126.60s with 88% overall statement coverage**. Zero regressions (+11 new Stage 2 tests).
-- **Docker E2E Metrics:** **100% pass rate (13/13 workflows)** executed against live Docker deployment via `scripts/verify_docker_e2e.py`.
-- **Linux Compatibility:** Real Linux GNU Bash syntax parsing (`bash -n`) verified inside Linux container; all scripts in `scripts/linux/` conform to strict error handling.
+- **Isolation Confirmation:** **100% Isolated.** Sibling projects remain untouched and outside working scope.
+- **Git Repository:** Branch `main`, synchronized with `origin/main` via sequential milestone commits; CI/CD checked (no `.github/workflows/` defined).
+- **Docker Environment:** Windows Docker Desktop 4.100.1, Engine 29.9.3, WSL2 backend, context `desktop-linux`. Docker storage strictly preserved on `D:\DockerDesktopStorage\DockerDesktopWSL`.
+- **Test Metrics:** **253 automated tests passed in 113.11s (0 failed, 0 skipped) with 88% overall statement coverage (5,536 statements)**.
+- **Docker E2E Metrics:** Rebuilt `llmshield-llmshield-api:latest` (`python:3.13-slim`), **100% pass rate on `scripts/verify_docker_e2e.py`** + live Edge headless CDP GUI workflows against PostgreSQL 16 + Redis 7 (`0` console errors, `0` HTTP failures).
+- **Linux Compatibility:** Real Linux GNU Bash syntax parsing (`bash -n`) verified inside Linux container; native Kali hardware verification remains **PENDING**.
 
 ---
 
@@ -35,6 +35,7 @@
 | **Phase 9** | Release Packaging, Distribution & Documentation | **COMPLETED** | Unified `pyproject.toml` supporting Python 3.11–3.13, CLI entrypoint `llmshield`, automated packager (`scripts/package_release.py`) creating clean `.tar.gz` and `.zip` with SHA-256 manifests, first-run setup runner (`setup_runner.py`), online SQLite WAL backup/recovery engine (`recovery.py`) with safety snapshots, operational diagnostics (`diagnostics.py`), CycloneDX v1.5 SBOM (`sbom.json`, 36 components), license audit (`THIRD_PARTY_LICENSES.md`), Windows & Kali lifecycle scripts, 12 technical guides in `docs/`, 22 new release tests (**237 total tests passing, 88% coverage**), 10 Phase 9 audit reports. |
 | **Phase 10 (Stage 1)** | Windows Docker Runtime & Production Verification | **COMPLETED** | Verified Windows Docker Desktop (WSL2), preserved storage on `D:\`, built minimal hardened image (`python:3.13-slim`, 101 MB content), orchestrated `llmshield-api`, `llmshield-db` (Postgres 16), and `llmshield-redis` (Redis 7), verified `/health` & `/readiness`, verified PostgreSQL and Redis persistence across cold shutdowns, verified isolated internal network with zero host leakage for datastores, passed 100% of live E2E workflows via `verify_docker_e2e.py`, verified non-root (UID 10001), `read_only: true`, `cap_drop: [ALL]`, and tested failure recovery drills. (237 regression tests passing, 12 Stage 1 audit reports). |
 | **Phase 10 (Stage 2)** | Native Linux & Kali Deployment Readiness | **COMPLETED** | Hardened complete Linux script suite (`install.sh`, `start.sh`, `stop.sh`, `diagnose.sh`, `backup.sh`, `restore.sh`), verified PEP 668 compliance, GNU Bash syntax verified in container (`bash -n`), added 11 new tests in `tests/release/test_linux_readiness.py` (**248 total tests passing, 88% coverage**), authored `docs/KALI_LINUX_DEPLOYMENT.md` and `docs/KALI_NATIVE_VERIFICATION_CHECKLIST.md` (19 checks). Native Kali physical testing deferred. |
+| **Windows Functional Stabilization** | Full-Stack Windows GUI, API, PDF/Report & Docker Stabilization | **COMPLETED** | Audited all 9 GUI views and 13 API routers; remediated all 10 prioritized defects (`DEF-001`..`DEF-010`) across 5 shipped code milestones (`a6e5d84`..`4e0ffa5`): removed `?token=` URL auth (CWE-598), fixed 401 session wipe race, fixed ReportLab XML escaping & Gemini advisory rendering, added org details/edit + target CRUD/authorization lifecycle, replaced stubbed Replay/Regression controls, added Audit Logs & responsive layout. Verified with live headless Edge CDP (local Windows + Docker Compose) and **253/253 pytest passing (88% coverage)**. |
 
 ---
 
@@ -449,3 +450,26 @@
    - Authored `docs/KALI_NATIVE_VERIFICATION_CHECKLIST.md` (actionable 19-check verification runbook).
    - Created 12 audit reports in `audit/phase-10-stage-2/`.
    - Recorded: **Native Kali physical verification: PENDING — deferred until the developer boots the separate Kali Linux machine and clones the repository.**
+
+---
+
+## 11. Windows Functional Stabilization & GUI Acceptance Summary
+
+### Remediated Defects & Shipped Milestones (`origin/main`):
+
+1. **Milestone 1 (`a6e5d84` — Security, Session Race & Report Downloads):**
+   - Removed query-string JWT/org auth (`?token=...`) from `backend/app/api/deps.py` (CWE-598 remediation).
+   - Fixed pre-login 401 session wipe race in `backend/app/static/js/api.js` & `app.js`; added inline SVG favicon and authenticated `Blob` report downloads + sandboxed `<iframe srcdoc>` HTML preview modal in `backend/app/static/index.html`.
+2. **Milestone 2 (`1a33a66` — ReportLab PDF & Gemini Advisory Integration):**
+   - Added `_xml_esc()` in `backend/app/reporting/renderers/pdf.py` preventing ReportLab parser crashes on `<`, `>`, `&` characters.
+   - Aligned Gemini advisory API URLs, payload keys (`force_refresh`), model status keys (`configured_model`), and report service keys (`executive_summary`, `remediation_recommendations`).
+3. **Milestone 3 (`49d3c4d` — Organization Governance & Tenant Isolation):**
+   - Implemented `GET /api/v1/organizations/{org_id}` and `PATCH /api/v1/organizations/{org_id}` (`org:manage` + tenant isolation), plus client validation, slug synchronization, cancel reset, and the Org Management modal.
+4. **Milestone 4 (`fe2bac9` — Target Adapters, Live Authorization Status & CRUD):**
+   - Computed real `Target.authorization_status` (`AUTHORIZED`/`REVOKED`/`EXPIRED`/`UNVERIFIED`), removed unsupported dropdown adapter options, fixed `revokeTargetAuth` endpoint & nonce length, and wired Edit/Delete/Validate/Revoke actions.
+5. **Milestone 5 (`4e0ffa5` — End-to-End Workflows, Audit Logs & Responsive UX):**
+   - Added `GET /api/v1/replay/sessions` & `GET /api/v1/regression/campaigns` and replaced the toast stub in `#view-replay` with live Offline Replay and Regression Campaign execution.
+   - Added Findings assessment selector, severity filter, search, and `Promote Regression Case`; added Assessments target column, `Executions` modal, `Cancel`, and double-click lock; added `#audit` (`Audit & Governance`) view; added `Escape`/backdrop modal closing and responsive CSS breakpoints.
+6. **Milestone 6 (Final Verification, Docker Rebuild & Acceptance Report):**
+   - Rebuilt `llmshield-llmshield-api:latest`, passed `scripts/verify_docker_e2e.py` + headless Edge CDP browser E2E against Docker Compose (`llmshield-api` + PostgreSQL 16 + Redis 7), verified `.\scripts\windows\diagnose.ps1` (`HEALTHY`), passed **253/253 pytest tests (88% coverage)**, and recorded `READY` status in `audit/windows-functional-stabilization/WINDOWS_STABILIZATION_COMPLETION_REPORT.md`.
+   - **Native Kali physical verification:** Remains **PENDING** until the developer boots the dedicated Kali Linux machine and clones `https://github.com/parthkamble4536-ship/LLMShield.git`.
