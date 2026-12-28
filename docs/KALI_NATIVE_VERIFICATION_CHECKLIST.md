@@ -221,7 +221,7 @@
   ```
 - **Expected Result:** All tests passing, zero failures/skips, $\ge 88\%$ statement coverage.
 - **Evidence to Capture:** Full pytest summary output.
-- **Status:** `PASS` — **`258 passed, 0 failed, 0 skipped` in `62.08s`, `89%` overall statement coverage (`5,082` statements)** (`audit/kali/REGRESSION_TEST_REPORT.md`).
+- **Status:** `PASS` — **`261 passed, 0 failed, 0 skipped` in `76.04s`, `89%` overall statement coverage (`5,100` statements)** (`audit/kali/REGRESSION_TEST_REPORT.md`).
 
 ---
 

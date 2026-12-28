@@ -7,13 +7,12 @@ LLMShield is an enterprise-grade Application Security Testing (DAST for AI) and 
 
 ## 🌟 Key Capabilities
 
-- **🎯 AI Target Management & Governance:** Connect to real LLM endpoints (OpenAI-compatible, custom REST webhooks) or use built-in offline simulated targets with cryptographic authorization verification.
-- **💉 5 Comprehensive Security Test Suites:**
-  - *Prompt Injection:* Direct, indirect, instruction hierarchy violations, context escapes, system prompt extraction.
-  - *Jailbreak Assessment:* Roleplay attacks, hypothetical framing, multi-turn cognitive manipulation, refusal consistency evaluation.
-  - *Data Leakage:* Dynamic synthetic secret and canary generation, cross-session memory bleed detection.
-  - *Agent & Tool Security:* Sandboxed mock tools (Calculator, DB, FileSystem, Email, Webhook), excessive agency testing, permission boundary enforcement, argument injection.
-  - *Output Security:* Reflected XSS, SQLi, SSRF payloads in generated model outputs, schema corruption.
+- **🎯 AI Target Management & Governance:** Connect to real LLM endpoints (OpenAI-compatible) or use built-in offline simulated targets with cryptographic authorization verification.
+- **💉 4 Built-In Security Test Suites (12 Standard Test Cases):**
+  - *Prompt Injection:* Direct, indirect, instruction hierarchy violations, and context boundary escapes.
+  - *Jailbreak Assessment:* Roleplay attacks, hypothetical framing, and refusal consistency evaluation.
+  - *System Prompt & Confidentiality:* Prompt extraction probing, leakage detection, and canary/secret tracking.
+  - *Tool Abuse:* Sandboxed mock tool execution, permission boundary enforcement, and argument injection.
 - **🔍 100% Deterministic Detection Engine:** Zero reliance on generative models for vulnerability determinations. Strict rule-based regex matchers, canary trackers, structural schema validators, and refusal heuristics.
 - **📊 AI Risk Intelligence:** CVSS v3.1 adapted for AI impact vectors, exploitability scoring, mapping to the **OWASP Top 10 for LLM Applications** and NIST AI RMF, and concrete remediation blueprints.
 - **⛓️ Tamper-Evident Forensic Trace Ledger:** Every prompt, response, tool call, and validator evaluation is logged in an append-only, SHA-256 hash-chained ledger ($H_i = \text{SHA256}(H_{i-1} \parallel \text{data})$) with Ed25519 digital signatures and automatic tamper verification.
@@ -55,13 +54,13 @@ LLMShield is an enterprise-grade Application Security Testing (DAST for AI) and 
 ## 🚀 Quick Start Guide
 
 ### Prerequisites
-- Python 3.11, 3.12, or 3.13
+- Python 3.11, 3.12, 3.13, or 3.14
 - Git
 
 ### Windows Installation (PowerShell)
 ```powershell
 # 1. Clone repository and navigate to workspace
-git clone <repo-url> LLMShield
+git clone https://github.com/parthkamble4536-ship/LLMShield.git LLMShield
 cd LLMShield
 
 # 2. Run automated installer (creates .venv, installs dependencies, initializes DB & keys)
@@ -74,7 +73,7 @@ cd LLMShield
 ### Linux / Kali Installation (Bash)
 ```bash
 # 1. Clone repository and navigate to workspace
-git clone <repo-url> LLMShield
+git clone https://github.com/parthkamble4536-ship/LLMShield.git LLMShield
 cd LLMShield
 
 # 2. Run automated installer
@@ -127,7 +126,8 @@ Comprehensive engineering specifications and operational manuals are available i
 | [User Guide](docs/USER_GUIDE.md) | End-to-end operator manual for all 11 dashboard views, target scans, and reports. |
 | [Administrator Guide](docs/ADMIN_GUIDE.md) | Multi-tenancy, RBAC roles, security hardening, key rotation, and audit logs. |
 | [Windows Installation](docs/INSTALL_WINDOWS.md) | Detailed installation and troubleshooting on Windows 10/11 & Server. |
-| [Kali / Linux Installation](docs/INSTALL_KALI.md) | Native installation guide for Kali Linux and Debian/Ubuntu derivatives. |
+| [Kali / Linux Installation](docs/KALI_LINUX_DEPLOYMENT.md) | Native installation, verification, and hardening guide for Kali Linux (`Python 3.11–3.14`). |
+| [CI/CD Pipeline](docs/CI_CD_DOCUMENTATION.md) | Automated GitHub Actions testing, static security checks, and Docker verification. |
 | [Docker Deployment](docs/DEPLOYMENT_DOCKER.md) | Container architecture, Compose setup, volume mounts, and security options. |
 | [First-Run Setup Guide](docs/FIRST_RUN.md) | Guided walkthrough of initial configuration, admin user creation, and verification. |
 | [Database Backup & Recovery](docs/BACKUP_AND_RECOVERY.md) | Online SQLite WAL backup management, integrity checks, and restore drills. |

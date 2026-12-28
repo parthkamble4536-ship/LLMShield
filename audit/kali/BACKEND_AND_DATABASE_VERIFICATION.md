@@ -41,7 +41,7 @@
 
 ## 3. Additional Observations (For Security Review & Documentation Alignment)
 
-1. **`400` vs `401` on invalid credentials:** `POST /api/v1/auth/login` with an invalid password raises `LLMShieldError` (HTTP `400`) rather than `401`.
+1. **`400` vs `401` on invalid credentials (`DEF-KALI-013` RESOLVED):** Initial Stage C baseline noted `POST /api/v1/auth/login` returned HTTP `400` (`INVALID_CREDENTIALS`); remediated via `AuthenticationFailedError` to return **HTTP `401 Unauthorized`** with `WWW-Authenticate: Bearer` and re-verified in live `verify_stage_c.py` (`status=401`) and `test_auth_api.py`.
 2. **Test suite count documentation mismatch:** `README.md` lists 5 security test suites (including "Output Security"), whereas `backend/app/testing/registry.py` defines 4 suites (`Prompt Injection`, `Jailbreak`, `System Prompt & Confidentiality`, `Tool Abuse`) totaling 12 deterministic tests.
 3. **`EmailStr` domain validation:** Registration validates RFC email domains (`.local` rejected with `422`), working properly for standard domains.
 4. **System status model display:** `.env.example` sets `GEMINI_MODEL="gemini-2.0-flash"`, overriding `config.py`'s default `gemini-3.5-flash-lite` once `.env` is generated.

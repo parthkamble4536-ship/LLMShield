@@ -19,6 +19,10 @@
 | **DEF-KALI-008** | **P1** | `backend/app/adapters/network/transport.py` | **FIXED & VERIFIED** | `SSRFSyncNetworkBackend` / `SSRFAsyncNetworkBackend` inherited abstract `httpcore` base classes (`NotImplementedError`) and passed invalid `limits=` kwarg (`TypeError`), breaking all live `OPENAI_COMPATIBLE` connections |
 | **DEF-KALI-009** | **P2** | `backend/app/testing/validators.py` | **FIXED & VERIFIED** | `get_validator()` referenced undefined `logger` (`NameError`) on unknown validator fallback |
 | **DEF-KALI-010** | **P2** | `backend/app/db/session.py` | **FIXED & VERIFIED** | Missing `pool_pre_ping=True` on SQLAlchemy engines caused stale PostgreSQL connections to fail `/readiness` (`503`) after DB container restart |
+| **DEF-KALI-011** | **P1** | `requirements.txt`, `pyproject.toml`, `requirements.lock`, `sbom.json` | **FIXED & VERIFIED** | Pinned `cryptography==46.0.7` & `pyjwt==2.10.1` carried `29` known CVEs; upgraded cleanly to `cryptography==51.0.1` & `PyJWT==2.15.1` |
+| **DEF-KALI-012** | **P1** | `backend/app/{main.py,core/config.py,services/organization_service.py,cli/diagnostics.py}`, `backend/app/static/` | **FIXED & VERIFIED** | Demo accounts (`admin@llmshield.ai` etc.) & auto-login ran unconditionally in production; gated behind `demo_accounts_enabled` + added Sign-In/Register UI |
+| **DEF-KALI-013** | **P2** | `backend/app/{core/exceptions.py,services/auth_service.py,main.py}`, `backend/app/static/js/api.js` | **FIXED & VERIFIED** | Invalid/inactive login returned HTTP `400` instead of `401 Unauthorized` with `WWW-Authenticate: Bearer` |
+| **DEF-KALI-014** | **P2** | `compose.yaml`, `docker-compose.prod.yaml`, `docker/.env.example`, `backend/app/core/config.py` | **FIXED & VERIFIED** | Compose exposed `0.0.0.0:8000` by default & used `APP_ENV` / `${ENVIRONMENT}`, causing host dev `.env` to downgrade Docker containers to `development` |
 
 ---
 
@@ -101,3 +105,30 @@
 - **Fix Applied:** Added `pool_pre_ping=True` to `sync_engine` and `async_engine`.
 - **Regression Test:** `tests/integration/test_sqlite_lifecycle.py::test_engine_pool_pre_ping_enabled`
 - **Verification Result:** **PASS** — `verify_stage_i.py` confirmed `/readiness` degrades to `503` when `llmshield-db` is stopped and recovers immediately to `200` on first request after `llmshield-db` restarts.
+
+### DEF-KALI-011 (P1 — Vulnerable `cryptography` and `pyjwt` Dependency Constraints)
+- **Affected Modules:** `requirements.txt`, `pyproject.toml`, `requirements.lock`, `sbom.json`, `THIRD_PARTY_LICENSES.md`
+- **Reproduction:** Run `pip-audit -r requirements.txt` against `46.0.7` / `2.10.1` pins (`30` advisories across `cryptography`, `pyjwt`, `pillow`).
+- **Fix Applied:** Upgraded upper bounds and installed `cryptography==51.0.1` (`>=50.0.0,<52.0.0`) and `PyJWT==2.15.1` (`>=2.15.0,<3.0.0`), regenerated `sbom.json` & `THIRD_PARTY_LICENSES.md`, and rebuilt Docker image.
+- **Verification Result:** **PASS** — Re-running `pip-audit` eliminated all `29` direct advisories (`cryptography` `0`, `pyjwt` `0`), leaving only `1` upstream unfixed transitive `pillow 13.0.0` advisory (`CVE-2026-137940`, `ImageMath` TIFF unused by LLMShield); `pip check` passes both natively and inside Docker.
+
+### DEF-KALI-012 (P1 — Unconditional Demo Seeding & UI Auto-Login in Production)
+- **Affected Modules:** `backend/app/core/config.py`, `backend/app/services/organization_service.py`, `backend/app/api/v1/health.py`, `backend/app/cli/diagnostics.py`, `backend/app/static/{index.html,js/app.js}`
+- **Reproduction:** Boot with `ENVIRONMENT=production`; `admin@llmshield.ai`/`AdminPass123!` was seeded and `#authModal` auto-logged into `admin@llmshield.ai` without showing standard login fields.
+- **Fix Applied:** Added `Settings.demo_accounts_enabled` (`development`/`testing` or `ENABLE_DEMO_ACCOUNTS=true`), skipped seeding hardcoded demo credentials in non-development environments, exposed `demo_accounts_enabled` in `/api/v1/system/status`, added standard Sign-In and Register forms to `#authModal`, prevented unauthenticated/no-org route calls from firing spurious `401`/`403` console errors, and expanded `diagnostics.py` placeholder secret detection.
+- **Regression Test:** `tests/api/test_auth_api.py::test_seed_default_users_skipped_in_production`, `tests/unit/test_config.py::test_app_env_fallback_and_demo_accounts_gating`, `tests/api/test_system_api.py::test_system_status`
+- **Verification Result:** **PASS** — `verify_prod_auth.py` confirmed fresh production runtime rejects `admin@llmshield.ai` (`401`), hides quick-login, handles invalid login (`401`), and supports UI registration + organization onboarding with zero unexpected errors.
+
+### DEF-KALI-013 (P2 — Login Failure HTTP Status Code (`400` vs. `401`))
+- **Affected Modules:** `backend/app/core/exceptions.py`, `backend/app/services/auth_service.py`, `backend/app/main.py`, `backend/app/static/js/api.js`
+- **Reproduction:** Submit wrong password to `POST /api/v1/auth/login` -> returned HTTP `400 Bad Request`.
+- **Fix Applied:** Added `AuthenticationFailedError(LLMShieldError)` (`status_code = 401`), switched `authenticate_user()` to raise it with `WWW-Authenticate: Bearer` in `main.py`, and updated `api.js` 401 handling for `/api/v1/auth/*` login/register attempts.
+- **Regression Test:** `tests/api/test_auth_api.py::{test_login_invalid_password,test_login_inactive_user_rejected_401}`
+- **Verification Result:** **PASS** — Confirmed HTTP `401` + `WWW-Authenticate: Bearer` in pytest and live native `verify_stage_c.py`.
+
+### DEF-KALI-014 (P2 — Docker Host Exposure (`0.0.0.0`) & `.env` `ENVIRONMENT` Override)
+- **Affected Modules:** `compose.yaml`, `docker-compose.prod.yaml`, `docker/.env.example`, `backend/app/core/config.py`, `docs/DEPLOYMENT_DOCKER.md`
+- **Reproduction:** Run `docker compose up -d` alongside a native `.env` (`ENVIRONMENT=development`); `compose.yaml` exposed `0.0.0.0:8000` and interpolated `ENVIRONMENT=${ENVIRONMENT:-production}` to `development`.
+- **Fix Applied:** Changed port mapping to `${API_BIND_HOST:-127.0.0.1}:${API_PORT:-8000}:8000`, added `AliasChoices("ENVIRONMENT", "APP_ENV")` in `config.py`, and switched Compose substitution variables to `DOCKER_ENVIRONMENT`/`DOCKER_ENABLE_DEMO_ACCOUNTS`/`DOCKER_DEBUG`.
+- **Regression Test:** `tests/unit/test_docker_config.py::test_compose_yaml_orchestration`
+- **Verification Result:** **PASS** — `verify_stage_i.py` confirmed `HostIp: 127.0.0.1`, `env=production`, `demo=False`, and `Skipping demo RBAC account seeding` in container logs.
