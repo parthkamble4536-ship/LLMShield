@@ -98,12 +98,16 @@ if [ -f "requirements.txt" ]; then
     "${VENV_PY}" -m pip install -r requirements.txt --quiet
 fi
 
-# Editable install of package itself
-"${VENV_PY}" -m pip install -e . --quiet --no-deps 2>/dev/null || true
+# Editable install of package itself (uses already-installed setuptools without build isolation)
+"${VENV_PY}" -m pip install -e . --quiet --no-deps --no-build-isolation
 
 if [ "${INSTALL_DEV}" = true ]; then
     echo -e "      \033[1;33mInstalling development & testing dependencies...\033[0m"
-    "${VENV_PY}" -m pip install pytest pytest-asyncio pytest-cov pytest-mock ruff mypy --quiet
+    if [ -f "requirements-dev.txt" ]; then
+        "${VENV_PY}" -m pip install -r requirements-dev.txt --quiet
+    else
+        "${VENV_PY}" -m pip install pytest pytest-asyncio pytest-cov pytest-mock pyyaml ruff mypy --quiet
+    fi
 fi
 echo -e "      \033[1;32mPython dependencies verified and installed.\033[0m"
 
@@ -122,8 +126,8 @@ fi
 mkdir -p data/keys data/backups data/logs
 chmod 700 data data/keys data/backups data/logs 2>/dev/null || true
 [ -f .env ] && chmod 600 .env 2>/dev/null || true
-[ -f data/llmshield.db ] && chmod 600 data/llmshield.db 2>/dev/null || true
-[ -f data/keys/ed25519_platform.pem ] && chmod 600 data/keys/ed25519_platform.pem 2>/dev/null || true
+chmod 600 data/llmshield.db* 2>/dev/null || true
+chmod 600 data/keys/*.key data/keys/*.pem 2>/dev/null || true
 
 echo -e "\033[1;36m============================================================\033[0m"
 echo -e "\033[1;32m   LLMShield Installation & Setup Complete!\033[0m"

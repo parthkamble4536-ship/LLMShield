@@ -60,7 +60,12 @@ class TestLinuxScriptIntegrity:
         assert "import venv" in content, "install.sh must verify python3-venv (PEP 668)"
         assert "chmod 700" in content, "install.sh must enforce restrictive directory permissions (0700)"
         assert "chmod 600" in content, "install.sh must enforce restrictive file permissions (0600 on secrets)"
+        assert "*.key" in content, "install.sh must secure .key signing files"
         assert "scripts/setup.py" in content, "install.sh must invoke setup runner"
+
+        pyproject_content = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        assert "[tool.setuptools.packages.find]" in pyproject_content
+        assert 'include = ["backend*"]' in pyproject_content
 
     def test_start_script_safeguards(self):
         content = (SCRIPTS_LINUX / "start.sh").read_text(encoding="utf-8")
@@ -68,6 +73,8 @@ class TestLinuxScriptIntegrity:
         assert "llmshield.pid" in content, "start.sh must manage PID file"
         assert "--daemon" in content, "start.sh must support background daemon execution"
         assert "kill -0" in content, "start.sh must verify PID liveliness post-launch"
+        assert "is_pid_active" in content, "start.sh must ignore zombie PIDs"
+        assert "/health" in content, "start.sh --daemon must wait for HTTP health readiness"
         assert "uvicorn backend.app.main:app" in content, "start.sh must launch standard uvicorn ASGI entrypoint"
 
     def test_stop_script_safeguards(self):
@@ -77,6 +84,7 @@ class TestLinuxScriptIntegrity:
         assert "SIGKILL" in content or "kill -KILL" in content, "stop.sh must support escalation to SIGKILL on timeout"
         assert "rm -f" in content, "stop.sh must clean up PID file after process termination"
         assert "is_llmshield_process" in content, "stop.sh must verify process identity to avoid killing unrelated apps"
+        assert "is_pid_active" in content, "stop.sh must handle zombie processes cleanly"
 
     def test_diagnose_script_safeguards(self):
         content = (SCRIPTS_LINUX / "diagnose.sh").read_text(encoding="utf-8")
