@@ -57,13 +57,20 @@ class ApiClient {
       const response = await fetch(url, { ...options, headers });
 
       if (response.status === 401) {
+        const isAuthEndpoint =
+          endpoint.startsWith('/api/v1/auth/login') || endpoint.startsWith('/api/v1/auth/register');
+        let errDetail = 'Authentication required';
+        try {
+          const errData = await response.json();
+          errDetail = errData.detail || errData.title || errDetail;
+        } catch (_) {}
         // Only invalidate session if this response belongs to the active token
-        if (this.token && this.token === requestToken) {
+        if (!isAuthEndpoint && this.token && this.token === requestToken) {
           this.clearSession();
           window.showToast('Session expired. Please sign in.', 'error');
           window.dispatchEvent(new CustomEvent('auth-required'));
         }
-        throw new Error('Authentication required');
+        throw new Error(errDetail);
       }
 
       if (!response.ok) {
@@ -87,6 +94,13 @@ class ApiClient {
   }
 
   // Auth & Profile
+  async register(username, email, password) {
+    return await this.request('/api/v1/auth/register', {
+      method: 'POST',
+      body: { username, email, password },
+    });
+  }
+
   async login(email, password) {
     const data = await this.request('/api/v1/auth/login', {
       method: 'POST',

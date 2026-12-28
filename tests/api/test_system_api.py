@@ -29,6 +29,7 @@ def test_system_status(client: TestClient):
     data = resp.json()
     assert "version" in data
     assert "environment" in data
+    assert "demo_accounts_enabled" in data
     assert "database" in data
 
 

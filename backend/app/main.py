@@ -198,6 +198,7 @@ def create_app() -> FastAPI:
     @application.exception_handler(LLMShieldError)
     async def general_llmshield_error_handler(request: Request, exc: LLMShieldError) -> JSONResponse:
         sc = 400 if type(exc) is LLMShieldError else exc.status_code
+        headers = {"WWW-Authenticate": "Bearer"} if sc == status.HTTP_401_UNAUTHORIZED else None
         return JSONResponse(
             status_code=sc,
             content={
@@ -208,6 +209,7 @@ def create_app() -> FastAPI:
                 "instance": request.url.path,
                 "extra": exc.extra,
             },
+            headers=headers,
         )
 
     @application.exception_handler(RequestValidationError)

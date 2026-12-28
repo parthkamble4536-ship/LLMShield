@@ -6,7 +6,7 @@ and zero hardcoded secrets.
 
 from pathlib import Path
 from typing import Literal
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,11 +17,15 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=True,
+        populate_by_name=True,
         extra="ignore",
     )
 
     # General
-    ENVIRONMENT: Literal["development", "testing", "staging", "production"] = "development"
+    ENVIRONMENT: Literal["development", "testing", "staging", "production"] = Field(
+        default="development",
+        validation_alias=AliasChoices("ENVIRONMENT", "APP_ENV"),
+    )
     DEBUG: bool = False
     APP_NAME: str = "LLMShield - Enterprise AI Security Testing Platform"
     APP_VERSION: str = "0.1.0"
@@ -57,6 +61,10 @@ class Settings(BaseSettings):
         description="AES-256 / Fernet key for encrypting stored target credentials at rest.",
     )
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    ENABLE_DEMO_ACCOUNTS: bool = Field(
+        default=False,
+        description="Explicitly allow pre-seeded demo operator accounts and quick-login in production/staging.",
+    )
 
     # Network & SSRF Defenses
     OUTBOUND_CONNECT_TIMEOUT_SECONDS: int = 15
@@ -100,6 +108,11 @@ class Settings(BaseSettings):
         if "postgresql" in async_url:
             return async_url
         return v or "sqlite:///./data/llmshield.db"
+
+    @property
+    def demo_accounts_enabled(self) -> bool:
+        """Demo operator accounts are allowed in dev/test or when explicitly opted in."""
+        return self.ENVIRONMENT in ("development", "testing") or self.ENABLE_DEMO_ACCOUNTS
 
     @property
     def is_sqlite(self) -> bool:

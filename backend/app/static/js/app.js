@@ -49,14 +49,29 @@ const App = {
   },
 
   async checkAuth() {
+    let demoEnabled = false;
+    try {
+      const statusResp = await fetch(`${api.baseUrl}/api/v1/system/status`);
+      if (statusResp.ok) {
+        const statusData = await statusResp.json();
+        demoEnabled = Boolean(statusData.demo_accounts_enabled);
+      }
+    } catch (err) {
+      console.warn('Failed to fetch system status:', err);
+    }
+    this._demoAccountsEnabled = demoEnabled;
+    this.updateAuthModalMode();
+
     try {
       if (api.token) {
         const me = await api.getMe();
         this.updateUserUI(me);
         await this.loadOrganizations();
-      } else {
-        // Attempt quick dev login with system admin
+      } else if (demoEnabled) {
+        // Auto-login is strictly gated to development/testing or explicit demo opt-in
         await this.quickLogin('admin@llmshield.ai', 'AdminPass123!');
+      } else {
+        this.openModal('authModal');
       }
     } catch (err) {
       console.warn('Initial auth check failed:', err);
@@ -64,15 +79,83 @@ const App = {
     }
   },
 
+  updateAuthModalMode() {
+    const demoSection = document.getElementById('demoQuickLoginSection');
+    if (demoSection) {
+      demoSection.style.display = this._demoAccountsEnabled ? 'block' : 'none';
+    }
+  },
+
+  toggleAuthRegisterMode(showRegister) {
+    const loginForm = document.getElementById('authLoginForm');
+    const regForm = document.getElementById('authRegisterForm');
+    const errBox = document.getElementById('authModalError');
+    const titleEl = document.getElementById('authModalTitle');
+    if (errBox) {
+      errBox.style.display = 'none';
+      errBox.textContent = '';
+    }
+    if (loginForm) loginForm.style.display = showRegister ? 'none' : 'block';
+    if (regForm) regForm.style.display = showRegister ? 'block' : 'none';
+    if (titleEl) titleEl.textContent = showRegister ? 'Create Operator Account' : 'Sign In to LLMShield';
+  },
+
+  async _completeLogin(identifier, password, successPrefix = 'Signed in') {
+    await api.login(identifier, password);
+    const me = await api.getMe();
+    this.updateUserUI(me);
+    await this.loadOrganizations();
+    this.closeModal('authModal');
+    window.showToast(`${successPrefix}: ${me.email} [${me.role || 'ACTIVE'}]`, 'success');
+    this.handleRoute();
+  },
+
+  async submitLoginForm() {
+    const identifier = (document.getElementById('loginUsernameInput')?.value || '').trim();
+    const password = document.getElementById('loginPasswordInput')?.value || '';
+    const errBox = document.getElementById('authModalError');
+    if (errBox) {
+      errBox.style.display = 'none';
+      errBox.textContent = '';
+    }
+    try {
+      await this._completeLogin(identifier, password);
+      const pwInput = document.getElementById('loginPasswordInput');
+      if (pwInput) pwInput.value = '';
+    } catch (err) {
+      if (errBox) {
+        errBox.textContent = err.message || 'Authentication failed';
+        errBox.style.display = 'block';
+      }
+      window.showToast(err.message || 'Authentication failed', 'error');
+    }
+  },
+
+  async submitRegisterForm() {
+    const username = (document.getElementById('registerUsernameInput')?.value || '').trim();
+    const email = (document.getElementById('registerEmailInput')?.value || '').trim();
+    const password = document.getElementById('registerPasswordInput')?.value || '';
+    const errBox = document.getElementById('authModalError');
+    if (errBox) {
+      errBox.style.display = 'none';
+      errBox.textContent = '';
+    }
+    try {
+      await api.register(username, email, password);
+      await this._completeLogin(username, password, 'Registered & signed in');
+      this.toggleAuthRegisterMode(false);
+    } catch (err) {
+      if (errBox) {
+        errBox.textContent = err.message || 'Registration failed';
+        errBox.style.display = 'block';
+      }
+      window.showToast(err.message || 'Registration failed', 'error');
+    }
+  },
+
   async quickLogin(email, password) {
     try {
-      await api.login(email, password);
-      const me = await api.getMe();
-      this.updateUserUI(me);
-      await this.loadOrganizations();
-      this.closeModal('authModal');
-      window.showToast(`Switched operator: ${me.email} [${me.role || 'ACTIVE'}]`, 'success');
-      this.handleRoute();
+      await this._completeLogin(email, password, 'Switched operator');
     } catch (err) {
       console.error('Quick login failed:', err);
       window.showToast(err.message || 'Authentication failed', 'error');
@@ -339,6 +422,17 @@ const App = {
       audit: 'Tenant Audit Logs & Cryptographic Keys',
     };
     document.getElementById('pageTitle').textContent = titles[viewName] || 'Dashboard';
+
+    if (!api.token) {
+      this.openModal('authModal');
+      return;
+    }
+
+    if (!api.orgId) {
+      window.showToast('Create an organization workspace to continue.', 'info');
+      this.openCreateOrgModal();
+      return;
+    }
 
     // Trigger loader
     if (this[`load_${viewName}`]) {

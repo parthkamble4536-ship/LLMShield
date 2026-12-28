@@ -64,7 +64,9 @@ def seed_system_roles_and_permissions(session: Session) -> None:
 
 
 def seed_default_users_and_organization(session: Session) -> None:
-    """Idempotently seed the default organization and pre-seeded RBAC operator accounts."""
+    """Idempotently seed system roles, default organization, and optional demo accounts."""
+    from backend.app.core.config import settings
+    from backend.app.core.logging import logger
     from backend.app.core.security import hash_password
 
     # 1. Ensure system roles exist
@@ -77,7 +79,11 @@ def seed_default_users_and_organization(session: Session) -> None:
         session.add(default_org)
         session.flush()
 
-    # 3. Pre-configured RBAC system accounts for instant operator role switching
+    if not settings.demo_accounts_enabled:
+        logger.info("Skipping demo RBAC account seeding in non-development environment.")
+        return
+
+    # 3. Pre-configured RBAC demo accounts for dev/test or explicit demo opt-in
     seed_accounts = [
         {
             "username": "admin",

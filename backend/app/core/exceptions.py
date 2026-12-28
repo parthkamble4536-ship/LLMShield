@@ -92,6 +92,14 @@ class InvalidStateTransitionError(LLMShieldError):
     detail = "The requested lifecycle transition is invalid for the current state."
 
 
+class AuthenticationFailedError(LLMShieldError):
+    """Raised when login credentials are invalid or an account is inactive."""
+
+    status_code = 401
+    error_code = "AUTHENTICATION_FAILED"
+    detail = "Invalid authentication credentials."
+
+
 class CanonicalSerializationError(LLMShieldError):
     """Raised when data cannot be canonically serialized according to RFC 8785."""
 
