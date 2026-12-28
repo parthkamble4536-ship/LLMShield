@@ -36,7 +36,7 @@ The enterprise deployment uses Docker Compose (`compose.yaml`) to coordinate thr
 |  |               |                                                                 |  |
 |  +---------------|-----------------------------------------------------------------+  |
 |                  |                                                                    |
-|                  v Port 8000 (0.0.0.0:8000 or 127.0.0.1:8000)                        |
+|                  v Port 8000 (127.0.0.1:8000 default via API_BIND_HOST)                  |
 |             Host Gateway / Reverse Proxy (TLS Termination)                            |
 +---------------------------------------------------------------------------------------+
 ```
@@ -72,14 +72,15 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "${API_BIND_HOST:-127.0.0.1}:${API_PORT:-8000}:8000"
     environment:
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-llmshield}:${POSTGRES_PASSWORD:-llmshield_secure_pass}@llmshield-db:5432/${POSTGRES_DB:-llmshield}
       - DATABASE_SYNC_URL=postgresql+psycopg2://${POSTGRES_USER:-llmshield}:${POSTGRES_PASSWORD:-llmshield_secure_pass}@llmshield-db:5432/${POSTGRES_DB:-llmshield}
       - SECRET_KEY=${SECRET_KEY:-change_me_super_secret_enterprise_jwt_key_32bytes}
       - SIGNING_KEY_PATH=/app/data/keys/ed25519_platform.pem
-      - DEBUG=${DEBUG:-false}
-      - APP_ENV=${APP_ENV:-production}
+      - DEBUG=${DOCKER_DEBUG:-false}
+      - ENVIRONMENT=${DOCKER_ENVIRONMENT:-production}
+      - ENABLE_DEMO_ACCOUNTS=${DOCKER_ENABLE_DEMO_ACCOUNTS:-false}
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -171,14 +172,16 @@ REDIS_PASSWORD=$(python -c "import secrets; print(secrets.token_urlsafe(24))")
 
 Create `.env`:
 ```ini
+API_BIND_HOST=127.0.0.1
 API_PORT=8000
 SECRET_KEY=<your_generated_secret_key>
 POSTGRES_USER=llmshield
 POSTGRES_PASSWORD=<your_generated_postgres_password>
 POSTGRES_DB=llmshield
 REDIS_PASSWORD=<your_generated_redis_password>
-APP_ENV=production
-DEBUG=false
+DOCKER_ENVIRONMENT=production
+DOCKER_ENABLE_DEMO_ACCOUNTS=false
+DOCKER_DEBUG=false
 ```
 
 ### 5.2 Build and Start the Stack
