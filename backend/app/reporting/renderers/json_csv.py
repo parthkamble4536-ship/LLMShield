@@ -62,7 +62,8 @@ def render_csv(report_data: AssessmentReportData) -> str:
             adv_status = f.advisory_analysis.get("advisory_status", "N/A")
             analysis_dict = f.advisory_analysis.get("analysis", {})
             adv_summary = (
-                analysis_dict.get("executive_summary")
+                analysis_dict.get("summary")
+                or analysis_dict.get("executive_summary")
                 or analysis_dict.get("threat_scenario")
                 or ""
             )

@@ -287,15 +287,32 @@ def render_pdf(report: AssessmentReportData) -> bytes:
 
     # Executive Posture Highlight Box on Cover
     ars_color = SEVERITY_STYLES.get(exec_sum.risk_posture, SEVERITY_STYLES["INFO"])["text"]
+    style_cover_ars_score = ParagraphStyle(
+        "CoverArsScore",
+        fontName="Helvetica-Bold",
+        fontSize=28,
+        leading=32,
+        textColor=ars_color,
+        spaceBefore=4,
+        spaceAfter=4,
+    )
     cover_posture_data = [
         [
-            Paragraph(
-                f"<font size=11 color='{COLOR_NAVY_DARK.hexval()}'><b>Aggregate Risk Score (ARS)</b></font><br/>"
-                f"<font size=28 color='{ars_color.hexval()}'><b>{exec_sum.overall_risk_score:.1f}</b></font> "
-                f"<font size=11 color='{COLOR_MUTED_GRAY.hexval()}'>/ 100.0</font><br/>"
-                f"<font size=10 color='{COLOR_BODY_DARK.hexval()}'>Security Posture Tier: <b>{exec_sum.risk_posture}</b></font>",
-                style_body,
-            ),
+            [
+                Paragraph(
+                    f"<font size=11 color='{COLOR_NAVY_DARK.hexval()}'><b>Aggregate Risk Score (ARS)</b></font>",
+                    style_body,
+                ),
+                Paragraph(
+                    f"<b>{exec_sum.overall_risk_score:.1f}</b> "
+                    f"<font size=11 color='{COLOR_MUTED_GRAY.hexval()}'>/ 100.0</font>",
+                    style_cover_ars_score,
+                ),
+                Paragraph(
+                    f"<font size=10 color='{COLOR_BODY_DARK.hexval()}'>Security Posture Tier: <b>{_xml_esc(exec_sum.risk_posture)}</b></font>",
+                    style_body,
+                ),
+            ],
             Paragraph(
                 f"<b>Assessment Summary:</b><br/>"
                 f"• Total Tests Executed: <b>{exec_sum.total_tests}</b> ({exec_sum.passed_tests} Passed, {exec_sum.failed_tests} Failed)<br/>"

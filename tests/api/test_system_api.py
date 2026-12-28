@@ -46,3 +46,12 @@ def test_platform_public_key_exposure(client: TestClient):
     # Strict check: NEVER expose private keys
     assert "PRIVATE KEY" not in data["public_key_pem"]
     assert "private" not in str(data).lower() or data.get("purpose")
+
+
+def test_dashboard_supports_get_and_head(client: TestClient):
+    """Regression (DEF-KALI-007): /dashboard and /app must accept both GET and HEAD probes."""
+    for path in ("/dashboard", "/app"):
+        get_resp = client.get(path)
+        head_resp = client.head(path)
+        assert get_resp.status_code == 200
+        assert head_resp.status_code == 200

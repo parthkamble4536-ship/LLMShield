@@ -132,8 +132,8 @@ def create_app() -> FastAPI:
     if os.path.exists(static_dir):
         application.mount("/static", StaticFiles(directory=static_dir), name="static")
 
-    @application.get("/dashboard", include_in_schema=False)
-    @application.get("/app", include_in_schema=False)
+    @application.api_route("/dashboard", methods=["GET", "HEAD"], include_in_schema=False)
+    @application.api_route("/app", methods=["GET", "HEAD"], include_in_schema=False)
     def serve_dashboard() -> Any:
         index_file = os.path.join(static_dir, "index.html")
         if os.path.exists(index_file):

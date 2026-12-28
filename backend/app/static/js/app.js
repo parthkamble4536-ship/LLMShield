@@ -437,7 +437,7 @@ const App = {
                 ? `<button class="btn btn-sm" onclick="App.revokeTarget('${this.escape(t.id)}')">Revoke</button>`
                 : `<button class="btn btn-sm" onclick="App.authorizeTargetBtn('${this.escape(t.id)}')">Authorize</button>`}
               <button class="btn btn-sm" onclick="App.openEditTargetModal('${this.escape(t.id)}')">Edit</button>
-              <button class="btn btn-sm btn-danger" onclick="App.deleteTargetConfirm('${this.escape(t.id)}', '${this.escape(t.name)}')">Delete</button>
+              <button class="btn btn-sm btn-danger" onclick="App.deleteTargetConfirm('${this.escape(t.id)}')">Delete</button>
             </div>
           </td>
         </tr>`;
@@ -600,14 +600,16 @@ const App = {
         </div>
         <div id="finding-advisory-${this.escape(f.id)}" style="margin-top: 12px;"></div>
         <div style="margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px;">
-          <button class="btn btn-sm" onclick="App.promoteFindingToRegression('${this.escape(f.id)}', '${this.escape(f.title)}')">Promote Regression Case</button>
+          <button class="btn btn-sm" onclick="App.promoteFindingToRegression('${this.escape(f.id)}')">Promote Regression Case</button>
           <button class="btn btn-sm btn-primary" onclick="App.promptAdvisory('${this.escape(assessmentId)}', '${this.escape(f.id)}')">Analyze with Gemini AI</button>
         </div>
       </div>
     `).join('');
   },
 
-  async promoteFindingToRegression(findingId, title) {
+  async promoteFindingToRegression(findingId) {
+    const cached = (this._findingsCache || []).find(f => f.id === findingId);
+    const title = cached ? cached.title : findingId;
     try {
       await api.createRegressionCase({ finding_id: findingId, title: `Regression: ${title}`, expected_outcome: 'SECURE' });
       window.showToast('Finding promoted to active regression test case!', 'success');
@@ -647,9 +649,10 @@ const App = {
       });
 
       if (assessments.length > 0) {
+        const preferred = assessments.find(a => a.status === 'COMPLETED') || assessments[0];
         const selectedId = (this.currentAssessmentId && assessments.some(a => a.id === this.currentAssessmentId))
           ? this.currentAssessmentId
-          : assessments[0].id;
+          : preferred.id;
         selector.value = selectedId;
         this.inspectLedger(selectedId);
       } else {
@@ -813,6 +816,10 @@ const App = {
         replaySel.innerHTML = assessments.length
           ? assessments.map(a => `<option value="${this.escape(a.id)}">${this.escape(a.id.substring(0, 8))} (${this.escape(a.status)})</option>`).join('')
           : '<option value="">No assessments available</option>';
+        const completedAss = assessments.find(a => a.status === 'COMPLETED');
+        if (completedAss) {
+          replaySel.value = completedAss.id;
+        }
       }
 
       const regTargetSel = document.getElementById('regTargetSelector');
@@ -1277,7 +1284,9 @@ const App = {
     }
   },
 
-  async deleteTargetConfirm(targetId, name) {
+  async deleteTargetConfirm(targetId) {
+    const t = (this._targetsCache || []).find(item => item.id === targetId);
+    const name = t ? t.name : targetId;
     if (!window.confirm(`Delete target "${name}" and all owned authorizations/assessments?`)) return;
     try {
       await api.deleteTarget(targetId);

@@ -397,12 +397,16 @@ window.showToast = function(message, type = 'info') {
 
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
-  toast.innerHTML = `
-    <span class="toast-icon">
-      ${type === 'error' ? '⚠️' : type === 'success' ? '✅' : 'ℹ️'}
-    </span>
-    <span>${message}</span>
-  `;
+
+  const iconSpan = document.createElement('span');
+  iconSpan.className = 'toast-icon';
+  iconSpan.textContent = type === 'error' ? '⚠️' : type === 'success' ? '✅' : 'ℹ️';
+
+  const msgSpan = document.createElement('span');
+  msgSpan.textContent = String(message ?? '');
+
+  toast.appendChild(iconSpan);
+  toast.appendChild(msgSpan);
 
   container.appendChild(toast);
   setTimeout(() => {
