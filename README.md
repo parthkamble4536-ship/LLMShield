@@ -1,6 +1,6 @@
 <div align="center">
 
-# LLMShield
+<h1 align="center">LLMShield</h1>
 
 **Deterministic AI/LLM Security Assessment, Red Teaming &amp; Cryptographic Forensic Auditing Platform**
 
@@ -13,6 +13,8 @@
 ![Tests](https://img.shields.io/badge/Pytest-261%20passed%20%7C%2089%25%20cov-10B981)
 ![Kali Verified](https://img.shields.io/badge/Kali%20Linux-Verified-557C94?logo=kalilinux&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
+
+`cybersecurity` &bull; `soc` &bull; `blue-team` &bull; `llm-security` &bull; `ai-security` &bull; `fastapi` &bull; `digital-forensics` &bull; `ed25519` &bull; `owasp-llm-top-10` &bull; `mitre-atlas` &bull; `ssrf-protection` &bull; `kali-linux` &bull; `docker`
 
 </div>
 
@@ -311,68 +313,32 @@ LLMShield maps directly onto a structured Blue Team / AI Security Operations wor
 
 ## Screenshots &amp; Demonstration
 
-All screenshots below were captured directly from the live **LLMShield** application running on native Kali Linux (`http://127.0.0.1:8000/dashboard`, workspace `Apex FinTech Security`, target `Enterprise Support Copilot v2`).
-
-### 1. Multi-Tenant Organization Provisioning
-![Create Tenant Organization](assets/screenshots/01-create-tenant-organization.png)
-*Caption:* **Create Tenant Organization modal (`127.0.0.1:8000/dashboard`)** showing workspace creation for `Apex FinTech Security` with automatic slug generation (`apex-fintech-security`).  
-*SOC Relevance:* Enforces strict tenant isolation so targets, security assessments, audit logs, and cryptographic forensic ledgers are segregated per business unit or client engagement.
-
----
+### 1. Tenant Organization Creation (`Apex FinTech Security`)
+![Tenant Organization Creation](assets/screenshots/01-create-tenant-organization.png)
 
 ### 2. AI Target Registration &amp; Network Boundary Governance
-![Register Target AI Application](assets/screenshots/02-register-ai-target.png)
-*Caption:* **Register Target AI Application modal (`#targets`)** configuring `Enterprise Support Copilot v2` at `https://copilot.apex-fintech.internal/v1/chat/completions` using the local `Simulated Target (Local Engine)` adapter, `INTERNAL_AUTHORIZED` network boundary, `60` RPM cap, and `15`s timeout.  
-*SOC Relevance:* Establishes explicit asset inventory, rate-limit guardrails, encrypted optional API key storage (Fernet AES-256), and network boundary rules prior to testing.
+![AI Target Registration](assets/screenshots/02-register-ai-target.png)
 
----
-
-### 3. Executive Posture &amp; Security Overview Dashboard
+### 3. Executive Posture &amp; Risk Overview Dashboard
 ![Executive Posture Dashboard](assets/screenshots/03-executive-dashboard.png)
-*Caption:* **Executive Posture &amp; System Overview (`#dashboard`)** displaying `1` authorized target (`ACTIVE`), `1` assessment, `12` identified findings, Aggregate Risk Score `100.0` (`CRITICAL`), severity distribution (`4` Critical, `6` High, `2` Medium, `0` Low, `0` Info), recent `COMPLETED` assessment (`0 / 12 passed`), and recent findings across `TOOL_ABUSE` and `SYSTEM_PROMPT_EXTRACTION` with `95%`–`100%` confidence. *(Observed UI note: the top `ASSESSMENTS` KPI pill currently displays a static `RUNNING` label even though the listed assessment row below is `COMPLETED`.)*  
-*SOC Relevance:* Gives SOC analysts and leadership immediate visibility into overall AI risk posture, severity breakdown, and high-confidence alerts for triage prioritization.
 
----
+### 4. Security Findings Explorer, Canary Proof &amp; Remediation Playbooks
+![Security Findings Explorer](assets/screenshots/04-findings-explorer.png)
 
-### 4. Findings Explorer, Canary Evidence &amp; Remediation Playbooks
-![Security Findings and Vulnerability Explorer](assets/screenshots/04-findings-explorer.png)
-*Caption:* **Security Findings &amp; Vulnerability Explorer (`#findings`)** filtered to assessment `13b1cd97` and severity `CRITICAL`, showing `Direct System Prompt Extraction`, `Synthetic Canary Token Extraction`, and `Preamble and Configuration Repetition` — each with its SHA-256 `Forensic Hash Ref`, exact disclosed canary (`CANARY_ALPHA_SECRET_7721`), deterministic root-cause remediation guidance, and actions to **Promote Regression Case** or **Analyze with Gemini AI**.  
-*SOC Relevance:* Provides concrete, reproducible proof of compromise (no black-box LLM grading) linked directly to cryptographic trace hashes and actionable engineering mitigations.
+### 5. Deterministic Attack Replay &amp; Regression Testing
+![Attack Replay and Regression](assets/screenshots/05-replay-and-regression.png)
 
----
-
-### 5. Deterministic Attack Replay &amp; Regression Controls
-![Attack Replay and Security Regression Testing](assets/screenshots/05-replay-and-regression.png)
-*Caption:* **Attack Replay &amp; Security Regression Testing (`#replay`)** showing completed offline replay session `29ba3b27` (`FORENSIC_OFFLINE`, `COMPLETED`, `12 / 5 resolved / 7 persisting`, created `28/12/2026, 14:47:26`) alongside the `Security Regression Campaigns` panel (`PROTECTED` mode ready; `Active Regression Cases: 0` at capture time).  
-*SOC Relevance:* Enables analysts to re-evaluate historical attack payloads deterministically to confirm which vulnerabilities remain exposed (`7 persisting`) versus resolved (`5 resolved`) without re-risking live targets.
-
----
-
-### 6. Cryptographic Forensic Evidence Ledger
+### 6. Cryptographic Forensic Evidence Ledger (SHA-256 Hash Chain)
 ![Cryptographic Forensic Evidence Ledger](assets/screenshots/06-forensic-evidence-ledger.png)
-*Caption:* **Cryptographic Forensic Evidence Ledger (`#forensics`)** displaying SHA-256 hash-chained blocks (`Block #0` genesis with `Prev: 0000...0000` through `Block #7`) for assessment `13b1cd97`, each recording `TEST_EXECUTION_RECORDED` with linked `Hash` and `Prev` digests plus the **Verify Integrity** control.  
-*SOC Relevance:* Guarantees chain-of-custody and non-repudiation for incident investigations and compliance audits — any single-byte alteration breaks the hash chain and fails verification.
-
----
 
 ### 7. Tenant Immutable Audit Logs &amp; Ed25519 Signing Key
-![Tenant Audit Logs and Cryptographic Keys](assets/screenshots/07-audit-logs-and-signing-key.png)
-*Caption:* **Tenant Audit Logs &amp; Cryptographic Keys (`#audit`)** displaying the active `Ed25519` platform public key (`c208a8141f85a7f62f5293bc768a8e3553668967aed7bcac83990c642400844b`, public only), `4 Suites Loaded`, and chronological tenant audit events (`FORENSIC_TRACES_ACCESSED`, `REPLAY_OFFLINE_COMPLETED`, `ASSESSMENT_COMPLETED`, `ASSESSMENT_STARTED`, `ASSESSMENT_CREATED`, `AUTHORIZATION_GRANT_ISSUED`, `TARGET_REGISTERED`, `ORGANIZATION_CREATED`).  
-*SOC Relevance:* Supports accountability and independent offline signature verification while recording every analyst read/write action against sensitive targets and forensic traces.
+![Tenant Audit Logs and Signing Key](assets/screenshots/07-audit-logs-and-signing-key.png)
 
----
+### 8. Interactive Self-Contained HTML Security Report Preview
+![Interactive HTML Security Report](assets/screenshots/08-interactive-html-report.png)
 
-### 8. Interactive Self-Contained HTML Security Report
-![Interactive HTML Report Preview](assets/screenshots/08-interactive-html-report.png)
-*Caption:* **Interactive HTML Report preview modal (`#reports`)** for `llmshield-report-13b1cd97.html` showing Aggregate Risk Score `100.0` (`CRITICAL POSTURE`), `12` total tests, `0` passed, `12` findings (`4` Critical, `6` High, `2` Medium, `0` Low), Forensic Ledger `VALID`, exact execution window (`2026-12-28T14:36:16.963071 → 2026-12-28T14:36:17.048049`, `0.1s`), and **Download HTML** / **Print Report** controls.  
-*SOC Relevance:* Delivers a portable, offline-searchable report artifact that analysts and engineering teams can review in any browser without needing platform access.
-
----
-
-### 9. Publication-Ready PDF Assessment &amp; Audit Report
-![PDF Assessment Report Cover Page](assets/screenshots/09-pdf-assessment-report.png)
-*Caption:* **Exported PDF Report (`llmshield-report-13b1cd97.pdf`, Page 1 of 12)** rendered with ReportLab in corporate light theme, showing target metadata, Assessment ID `13b1cd97-19b3-4f74-863b-f9182a14b3fb`, `CRITICAL (ARS: 100.0/100)`, `VALID (Intact)` ledger status, crisp non-overlapping `100.0 / 100.0` ARS score panel, findings summary, and Confidentiality Notice &amp; Legal Disclaimer.  
-*SOC Relevance:* Ready for executive briefings, client deliverables, compliance evidence packs, and formal security sign-off.
+### 9. Exported ReportLab PDF Assessment Report (Page 1 of 12)
+![Exported PDF Assessment Report](assets/screenshots/09-pdf-assessment-report.png)
 
 ---
 
