@@ -1,0 +1,145 @@
+name: LLMShield CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Automated Tests & Coverage (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            pyproject.toml
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          pip install -r requirements.txt -r requirements-dev.txt
+          pip install -e . --no-deps --no-build-isolation
+
+      - name: Run pytest suite with coverage threshold (>= 85%)
+        run: |
+          python -m pytest tests/ \
+            --cov=backend/app \
+            --cov-report=term-missing \
+            --cov-report=xml:coverage-py${{ matrix.python-version }}.xml \
+            --cov-fail-under=85 \
+            --junitxml=junit-py${{ matrix.python-version }}.xml \
+            -q
+
+      - name: Upload test & coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-py${{ matrix.python-version }}
+          path: |
+            coverage-py${{ matrix.python-version }}.xml
+            junit-py${{ matrix.python-version }}.xml
+          retention-days: 14
+
+  quality-and-security:
+    name: Static Analysis, Security & Shell Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install tools and project dependencies
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          pip install -r requirements.txt -r requirements-dev.txt pip-audit
+          pip install -e . --no-deps --no-build-isolation
+
+      - name: Verify dependency consistency
+        run: pip check
+
+      - name: Run Ruff critical bug & security checks
+        run: |
+          ruff check --select E9,F821,S --ignore S101,S105,S106,S110 backend/app
+
+      - name: Run Mypy type check summary (informational)
+        continue-on-error: true
+        run: |
+          mypy --explicit-package-bases --ignore-missing-imports backend/app
+
+      - name: Run security penetration test suite
+        run: |
+          python -m pytest tests/security/test_penetration.py -q
+
+      - name: Run dependency CVE audit (pip-audit)
+        continue-on-error: true
+        run: |
+          pip-audit -r requirements.txt --format json --output pip-audit-report.json --progress-spinner off
+          cat pip-audit-report.json
+
+      - name: Upload dependency audit artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-audit-reports
+          path: pip-audit-report.json
+          retention-days: 14
+
+      - name: Validate Linux shell scripts (bash -n & shellcheck)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+          bash -n scripts/linux/*.sh
+          shellcheck -S error scripts/linux/*.sh
+
+  docker-build:
+    name: Docker Compose Config & Image Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config -q
+
+      - name: Build LLMShield Docker image
+        run: docker build -t llmshield:ci .
+
+      - name: Verify hardened non-root runtime user
+        run: |
+          USER_ID="$(docker run --rm --entrypoint id llmshield:ci)"
+          echo "${USER_ID}"
+          echo "${USER_ID}" | grep -q "uid=10001(llmshield)"
