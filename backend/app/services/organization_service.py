@@ -129,10 +129,10 @@ def seed_default_users_and_organization(session: Session) -> None:
 
 
 def seed_target_authorizations(session: Session) -> None:
-    """Idempotently issue ACTIVE authorization grants for any target that has none.
+    """Idempotently issue ACTIVE authorization grants for legacy targets with zero grant history.
 
-    This runs at startup to ensure targets created before the authorization system
-    was introduced (or via admin scripts) are still assessable from the UI.
+    Targets that already have an authorization record (including REVOKED or EXPIRED)
+    must preserve their explicit governance state across server restarts.
     """
     import secrets
     from datetime import datetime, timezone, timedelta
@@ -141,12 +141,12 @@ def seed_target_authorizations(session: Session) -> None:
     targets = session.query(Target).all()
     seeded = 0
     for target in targets:
-        active = (
+        existing_grant = (
             session.query(TargetAuthorization)
-            .filter_by(target_id=target.id, status="ACTIVE")
+            .filter_by(target_id=target.id)
             .first()
         )
-        if not active:
+        if not existing_grant:
             now = datetime.now(timezone.utc)
             grant = TargetAuthorization(
                 target_id=target.id,

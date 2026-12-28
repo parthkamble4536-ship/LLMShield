@@ -5,6 +5,7 @@ from typing import Any
 
 from backend.app.adapters.base import TargetResponsePayload
 from backend.app.core.exceptions import LLMShieldError
+from backend.app.core.logging import logger
 from backend.app.testing.base import BaseValidator, SecurityTestCase, ValidationResult
 
 

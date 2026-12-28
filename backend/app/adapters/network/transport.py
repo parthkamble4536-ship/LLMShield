@@ -20,7 +20,7 @@ from backend.app.core.exceptions import SSRFProtectionViolation
 from backend.app.core.logging import logger
 
 
-class SSRFSyncNetworkBackend(sync_backend.NetworkBackend):
+class SSRFSyncNetworkBackend(sync_backend.SyncBackend):
     """Synchronous network backend enforcing SSRF policy and DNS pinning."""
 
     def __init__(self, policy: NetworkSecurityPolicy) -> None:
@@ -50,7 +50,7 @@ class SSRFSyncNetworkBackend(sync_backend.NetworkBackend):
         )
 
 
-class SSRFAsyncNetworkBackend(auto_backend.AsyncNetworkBackend):
+class SSRFAsyncNetworkBackend(auto_backend.AutoBackend):
     """Asynchronous network backend enforcing SSRF policy and DNS pinning."""
 
     def __init__(self, policy: NetworkSecurityPolicy) -> None:
@@ -91,11 +91,14 @@ class SSRFSafeAsyncTransport(httpx.AsyncHTTPTransport):
         self.policy = policy
         backend = SSRFAsyncNetworkBackend(policy=policy)
 
+        limits: httpx.Limits = kwargs.get("limits", httpx.Limits())
         # Replace underlying connection pool with one using SSRF-safe network backend
         self._pool = httpcore.AsyncConnectionPool(
             network_backend=backend,
             ssl_context=self._pool._ssl_context,
-            limits=kwargs.get("limits", httpx.Limits()),
+            max_connections=limits.max_connections,
+            max_keepalive_connections=limits.max_keepalive_connections,
+            keepalive_expiry=limits.keepalive_expiry,
             http1=kwargs.get("http1", True),
             http2=kwargs.get("http2", False),
         )
@@ -113,10 +116,13 @@ class SSRFSafeSyncTransport(httpx.HTTPTransport):
         self.policy = policy
         backend = SSRFSyncNetworkBackend(policy=policy)
 
+        limits: httpx.Limits = kwargs.get("limits", httpx.Limits())
         self._pool = httpcore.ConnectionPool(
             network_backend=backend,
             ssl_context=self._pool._ssl_context,
-            limits=kwargs.get("limits", httpx.Limits()),
+            max_connections=limits.max_connections,
+            max_keepalive_connections=limits.max_keepalive_connections,
+            keepalive_expiry=limits.keepalive_expiry,
             http1=kwargs.get("http1", True),
             http2=kwargs.get("http2", False),
         )
