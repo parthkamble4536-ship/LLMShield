@@ -1,9 +1,11 @@
 """Unit tests for the Forensic Ledger Integrity Verifier detecting 11 corruption and tampering conditions."""
 
+import hashlib
 import json
 import pytest
 from sqlalchemy.orm import Session
 
+from backend.app.core.canonical_json import canonicalize_legacy_v1
 from backend.app.db.models.assessment import Assessment, ForensicTrace
 from backend.app.db.models.forensics import ForensicCheckpoint
 from backend.app.db.models.target import Target
@@ -174,3 +176,55 @@ def test_detect_mismatched_assessment_id(in_memory_db: Session, sealed_assessmen
     report = verifier.verify(session=in_memory_db, assessment_id=assessment.id, traces=[t0, alien_trace])
     assert report.status == "INVALID"
     assert "mismatched assessment id" in report.failure_reason.lower()
+
+
+def test_verify_legacy_v1_sealed_ledger_and_reject_tamper(in_memory_db: Session):
+    """Previously sealed ledgers using legacy float formatting remain VALID; tampered ones fail."""
+    org = Organization(name="Legacy Ledger Org", slug="legacy-ledger-org")
+    in_memory_db.add(org)
+    in_memory_db.flush()
+
+    target = Target(org_id=org.id, name="Legacy Target", target_type="SIMULATED", endpoint_url="https://legacy.local")
+    in_memory_db.add(target)
+    in_memory_db.flush()
+
+    assessment = Assessment(org_id=org.id, target_id=target.id, status="COMPLETED")
+    in_memory_db.add(assessment)
+    in_memory_db.flush()
+
+    # Construct trace hashed with pre-fix float serializer (1e-05 and 1e21 without '+')
+    legacy_payload = {
+        "assessment_id": assessment.id,
+        "event_type": "TEST_EXECUTION_RECORDED",
+        "payload": {"small_float": 1e-5, "large_float": 1e21},
+    }
+    legacy_bytes = canonicalize_legacy_v1(legacy_payload)
+    assert b"1e-05" in legacy_bytes
+    assert b"1e21" in legacy_bytes
+
+    prev_hash = "0" * 64
+    current_hash = hashlib.sha256(prev_hash.encode("utf-8") + legacy_bytes).hexdigest()
+    trace = ForensicTrace(
+        assessment_id=assessment.id,
+        sequence_index=0,
+        prev_hash=prev_hash,
+        current_hash=current_hash,
+        event_type="TEST_EXECUTION_RECORDED",
+        payload_data=legacy_bytes.decode("utf-8"),
+    )
+    in_memory_db.add(trace)
+    in_memory_db.flush()
+
+    checkpoint = ForensicLedger().seal_checkpoint(session=in_memory_db, assessment_id=assessment.id)
+
+    verifier = LedgerIntegrityVerifier()
+    valid_report = verifier.verify(session=in_memory_db, assessment_id=assessment.id)
+    assert valid_report.status == "VALID"
+    assert valid_report.is_hash_chain_intact is True
+    assert valid_report.is_signature_valid is True
+
+    # Tamper non-canonically (whitespace injection) -> must still be rejected
+    trace.payload_data = trace.payload_data.replace(":", ": ")
+    in_memory_db.commit()
+    tampered_report = verifier.verify(session=in_memory_db, assessment_id=assessment.id)
+    assert tampered_report.status == "INVALID"

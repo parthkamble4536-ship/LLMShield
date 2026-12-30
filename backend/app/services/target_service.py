@@ -3,7 +3,11 @@
 from sqlalchemy.orm import Session
 from backend.app.db.models.target import Target
 from backend.app.db.models.tenant import User
-from backend.app.core.security import encrypt_target_credential
+from backend.app.core.security import (
+    decrypt_target_credential,
+    encrypt_target_credential,
+    is_legacy_credential_ciphertext,
+)
 from backend.app.core.exceptions import LLMShieldError, TargetNotFoundError
 from backend.app.services.audit_service import record_audit_log
 
@@ -123,3 +127,30 @@ def delete_target(session: Session, org_id: str, user: User, target_id: str) -> 
         resource_type="target",
         resource_id=target_id,
     )
+
+
+def migrate_stored_target_credentials(session: Session) -> dict[str, int]:
+    """Migrate legacy Fernet-encrypted target credentials to AES-256-GCM at rest."""
+    targets = (
+        session.query(Target)
+        .filter(Target.encrypted_auth_token.isnot(None), Target.encrypted_auth_token != "")
+        .all()
+    )
+    migrated = 0
+    already_aes256 = 0
+    for target in targets:
+        token = target.encrypted_auth_token
+        if is_legacy_credential_ciphertext(token):
+            plaintext = decrypt_target_credential(token)
+            target.encrypted_auth_token = encrypt_target_credential(plaintext)
+            migrated += 1
+        else:
+            already_aes256 += 1
+
+    if migrated > 0:
+        session.flush()
+    return {
+        "total": len(targets),
+        "migrated": migrated,
+        "already_aes256_gcm": already_aes256,
+    }

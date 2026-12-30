@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     )
     TOKEN_ENCRYPTION_KEY: str = Field(
         default="",
-        description="AES-256 / Fernet key for encrypting stored target credentials at rest.",
+        description="Base64 256-bit (or key-material) key for AES-256-GCM target credential encryption at rest.",
     )
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 

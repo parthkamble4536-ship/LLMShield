@@ -8,7 +8,7 @@
 LLMShield uses **SQLAlchemy 2.0 Declarative ORM** with **Alembic** for schema migrations.
 - **Default Database:** Local SQLite with Write-Ahead Logging (`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;`) for high concurrency and zero-setup deployment.
 - **Enterprise Mode:** Full PostgreSQL compatibility using standard asyncpg/psycopg drivers via `DATABASE_URL` environment configuration.
-- **Cryptographic Storage:** Target secrets and sensitive credentials are encrypted using AES-256-GCM / Fernet prior to database persistence.
+- **Cryptographic Storage:** Target secrets and sensitive credentials are encrypted using AES-256-GCM authenticated encryption prior to database persistence (legacy Fernet tokens remain readable and can be migrated via `llmshield db migrate-credentials`).
 
 ---
 
@@ -40,7 +40,7 @@ CREATE TABLE targets (
     description TEXT,
     target_type VARCHAR(32) NOT NULL, -- SIMULATED, OPENAI_COMPATIBLE, GENERIC_WEBHOOK, AGENT_TOOL_LOOP
     endpoint_url VARCHAR(512),
-    encrypted_auth_token TEXT, -- AES-256 encrypted bearer token/key
+    encrypted_auth_token TEXT, -- AES-256-GCM encrypted bearer token/key
     authorization_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
     authorization_scope JSON, -- Allowed paths, methods, and constraints
     max_rpm INTEGER DEFAULT 60, -- Max requests per minute

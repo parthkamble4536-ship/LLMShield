@@ -18,6 +18,8 @@ from backend.app.cli.diagnostics import run_diagnostics
 from backend.app.cli.setup_runner import run_full_setup
 from backend.app.core.config import settings
 from backend.app.db.recovery import DatabaseBackupManager
+from backend.app.db.session import SyncSessionLocal
+from backend.app.services.target_service import migrate_stored_target_credentials
 
 
 def cmd_setup(args: argparse.Namespace) -> None:
@@ -70,8 +72,19 @@ def cmd_db(args: argparse.Namespace) -> None:
         backups = manager.list_backups()
         for b in backups:
             print(f"  {b.get('backup_filename', 'unknown'):36} | {b.get('timestamp', '')[:19]} | {b.get('size_bytes', 0)} B")
+    elif action == "migrate-credentials":
+        session = SyncSessionLocal()
+        try:
+            summary = migrate_stored_target_credentials(session)
+            session.commit()
+            print(
+                f"[SUCCESS] Credential migration complete: total={summary['total']}, "
+                f"migrated={summary['migrated']}, already_aes256_gcm={summary['already_aes256_gcm']}"
+            )
+        finally:
+            session.close()
     else:
-        print("Unknown db action. Use: backup, verify, restore, list", file=sys.stderr)
+        print("Unknown db action. Use: backup, verify, restore, list, migrate-credentials", file=sys.stderr)
         sys.exit(1)
 
 
@@ -125,6 +138,7 @@ def main() -> None:
     p_db_restore.add_argument("--no-snapshot", action="store_true", help="Skip pre-restore snapshot")
 
     p_db_list = db_subs.add_parser("list", help="List backups")
+    db_subs.add_parser("migrate-credentials", help="Migrate legacy Fernet credentials to AES-256-GCM")
     p_db.set_defaults(func=cmd_db)
 
     # serve

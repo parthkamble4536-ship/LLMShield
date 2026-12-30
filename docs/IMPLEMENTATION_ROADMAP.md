@@ -44,7 +44,7 @@ flowchart TD
   - Implement Argon2id password hashing and JWT token issuance.
   - Implement FastAPI RBAC dependencies (`ADMIN`, `TESTER`, `AUDITOR`, `VIEWER`).
   - Implement User and Target CRUD endpoints.
-  - Implement encrypted storage of target tokens using AES-256 / Fernet.
+  - Implement encrypted storage of target tokens using AES-256-GCM authenticated encryption.
   - Implement target authorization verification mechanism.
   - Build structured audit logging middleware.
 - **Verification Gate:** Automated unit/integration tests verifying auth boundaries, encrypted storage, and unverified target rejection.

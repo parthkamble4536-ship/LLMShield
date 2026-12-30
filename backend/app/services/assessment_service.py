@@ -10,6 +10,7 @@ from backend.app.db.models.tenant import User
 from backend.app.services.audit_service import record_audit_log
 from backend.app.services.authorization_service import validate_target_authorization
 from backend.app.testing.registry import sync_test_definitions_to_db
+from backend.app.testing.validators import generate_canary_token
 
 
 def create_assessment(
@@ -37,7 +38,9 @@ def create_assessment(
     # Ensure test definitions are populated in DB
     sync_test_definitions_to_db(session)
 
-    config = execution_config or {}
+    config = dict(execution_config or {})
+    if not config.get("canary_token") or config.get("canary_token") == "{canary_token}":
+        config["canary_token"] = generate_canary_token()
     if test_codes:
         config["test_codes"] = test_codes
     if categories:

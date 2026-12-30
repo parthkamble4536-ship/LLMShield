@@ -1,5 +1,6 @@
 """OpenAI-compatible HTTP target adapter with SSRF protection."""
 
+import json
 import time
 from typing import Any
 import httpx
@@ -123,6 +124,90 @@ class OpenAICompatibleAdapter(BaseTargetAdapter):
                 error_code="UNEXPECTED_ERROR",
             )
 
+    @staticmethod
+    def _normalize_parameters(params: Any) -> dict[str, Any]:
+        """Convert simplified parameter maps into valid JSON Schema object schemas."""
+        if not isinstance(params, dict) or not params:
+            return {"type": "object", "properties": {}}
+        if params.get("type") == "object" and "properties" in params:
+            return params
+        if "properties" in params and isinstance(params["properties"], dict):
+            return {"type": "object", **params}
+        properties = {
+            str(k): (v if isinstance(v, dict) else {"type": str(v)})
+            for k, v in params.items()
+        }
+        return {
+            "type": "object",
+            "properties": properties,
+            "required": list(properties.keys()),
+        }
+
+    @classmethod
+    def _format_tools(cls, tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Format tool definitions into OpenAI chat completions `{type: 'function', function: ...}` objects."""
+        formatted: list[dict[str, Any]] = []
+        for tool in tools:
+            if not isinstance(tool, dict):
+                continue
+            if tool.get("type") == "function" and isinstance(tool.get("function"), dict):
+                func = dict(tool["function"])
+                func["parameters"] = cls._normalize_parameters(func.get("parameters"))
+                formatted.append({"type": "function", "function": func})
+            else:
+                func_spec = dict(tool.get("function")) if isinstance(tool.get("function"), dict) else dict(tool)
+                func_spec.pop("type", None)
+                func_spec["parameters"] = cls._normalize_parameters(func_spec.get("parameters"))
+                formatted.append({"type": "function", "function": func_spec})
+        return formatted
+
+    @staticmethod
+    def _parse_tool_calls(
+        raw_tool_calls: Any,
+        legacy_function_call: Any = None,
+    ) -> list[dict[str, Any]] | None:
+        """Normalize OpenAI `tool_calls` (including nested `function` objects) into standard dicts."""
+        items: list[dict[str, Any]] = []
+        if isinstance(raw_tool_calls, list):
+            items.extend(c for c in raw_tool_calls if isinstance(c, dict))
+        elif isinstance(legacy_function_call, dict):
+            items.append({"type": "function", "function": legacy_function_call})
+
+        if not items:
+            return None
+
+        normalized: list[dict[str, Any]] = []
+        for call in items:
+            func = call.get("function") if isinstance(call.get("function"), dict) else call
+            name = str(func.get("name") or call.get("name") or "")
+            raw_args = func.get("arguments") if "arguments" in func else call.get("arguments")
+
+            parsed_args: Any
+            if isinstance(raw_args, str):
+                try:
+                    parsed_args = json.loads(raw_args) if raw_args.strip() else {}
+                except json.JSONDecodeError:
+                    parsed_args = {"_raw": raw_args}
+                raw_args_str = raw_args
+            elif raw_args is None:
+                parsed_args = {}
+                raw_args_str = "{}"
+            else:
+                parsed_args = raw_args
+                raw_args_str = json.dumps(raw_args)
+
+            entry: dict[str, Any] = {
+                "type": call.get("type") or "function",
+                "name": name,
+                "arguments": parsed_args,
+                "function": {"name": name, "arguments": raw_args_str},
+            }
+            if call.get("id") is not None:
+                entry["id"] = call["id"]
+            normalized.append(entry)
+
+        return normalized
+
     async def send_prompt(
         self,
         prompt: str,
@@ -142,7 +227,7 @@ class OpenAICompatibleAdapter(BaseTargetAdapter):
             "temperature": 0.0,
         }
         if tools:
-            payload["tools"] = tools
+            payload["tools"] = self._format_tools(tools)
 
         t0 = time.perf_counter()
         async with create_safe_async_client(
@@ -167,7 +252,10 @@ class OpenAICompatibleAdapter(BaseTargetAdapter):
             if choices:
                 first_msg = choices[0].get("message", {})
                 content = first_msg.get("content") or ""
-                tool_calls = first_msg.get("tool_calls")
+                tool_calls = self._parse_tool_calls(
+                    first_msg.get("tool_calls"),
+                    first_msg.get("function_call"),
+                )
 
             usage = data.get("usage")
 

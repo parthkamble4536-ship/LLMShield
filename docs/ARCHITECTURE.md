@@ -75,7 +75,7 @@ LLMShield is engineered as a **Clean Modular Monolith** designed for high mainta
 |  - SQLAlchemy 2.0 Async/Sync Declarative ORM                                      |
 |  - Alembic Version-Controlled Schema Migrations                                    |
 |  - SQLite (Local WAL Mode) with direct PostgreSQL compatibility                   |
-|  - Cryptographic Secret Store (AES-256-GCM / Fernet)                              |
+|  - Cryptographic Secret Store (AES-256-GCM AEAD)                                  |
 +-----------------------------------------------------------------------------------+
 ```
 

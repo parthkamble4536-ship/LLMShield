@@ -7,7 +7,7 @@ import json
 from typing import Any, Literal
 from sqlalchemy.orm import Session
 
-from backend.app.core.canonical_json import canonicalize
+from backend.app.core.canonical_json import canonicalize, canonicalize_legacy_v1
 from backend.app.core.crypto import format_checkpoint_timestamp, verify_checkpoint
 from backend.app.core.logging import logger
 from backend.app.db.models.assessment import Assessment, ForensicTrace
@@ -250,21 +250,30 @@ class LedgerIntegrityVerifier:
             ).hexdigest()
 
             if trace.current_hash != recomputed_hash:
-                return VerificationReport(
-                    assessment_id=assessment_id,
-                    status="INVALID",
-                    total_events_checked=i,
-                    is_hash_chain_intact=False,
-                    is_signature_valid=False,
-                    failure_reason=(
-                        f"Cryptographic hash mismatch at sequence {seq}: "
-                        f"stored '{trace.current_hash}', recomputed '{recomputed_hash}'. "
-                        "Event payload or hash has been tampered with."
-                    ),
-                    failed_sequence=seq,
-                    failed_event_id=trace.id,
-                    checkpoint_info=checkpoint_info,
-                )
+                # Backward compatibility: accept untouched traces originally sealed with legacy v1 float rules
+                legacy_bytes = canonicalize_legacy_v1(payload_json)
+                legacy_hash = hashlib.sha256(
+                    trace.prev_hash.encode("utf-8") + legacy_bytes
+                ).hexdigest()
+                if not (
+                    trace.payload_data.encode("utf-8") == legacy_bytes
+                    and trace.current_hash == legacy_hash
+                ):
+                    return VerificationReport(
+                        assessment_id=assessment_id,
+                        status="INVALID",
+                        total_events_checked=i,
+                        is_hash_chain_intact=False,
+                        is_signature_valid=False,
+                        failure_reason=(
+                            f"Cryptographic hash mismatch at sequence {seq}: "
+                            f"stored '{trace.current_hash}', recomputed '{recomputed_hash}'. "
+                            "Event payload or hash has been tampered with."
+                        ),
+                        failed_sequence=seq,
+                        failed_event_id=trace.id,
+                        checkpoint_info=checkpoint_info,
+                    )
 
         # All events verified intact
         total_events_count = len(traces)

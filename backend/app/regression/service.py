@@ -20,6 +20,7 @@ from backend.app.engine.execution_engine import ExecutionEngine
 from backend.app.services.audit_service import record_audit_log
 from backend.app.services.authorization_service import validate_target_authorization
 from backend.app.testing.registry import registry
+from backend.app.testing.validators import generate_canary_token, resolve_system_context_and_canary
 
 
 def _utcnow() -> datetime:
@@ -136,25 +137,32 @@ class RegressionService:
         campaign.total_cases = len(cases)
         self.session.commit()
 
-        # 3. Resolve Target Adapter
+        # 3. Resolve Target Adapter & Per-Run Canary
+        canary = (execution_config or {}).get("canary_token") or generate_canary_token()
+        run_config = {**(execution_config or {}), "canary_token": canary}
         exec_engine = ExecutionEngine(session=self.session)
-        adapter = exec_engine.resolve_adapter(target, execution_config)
+        adapter = exec_engine.resolve_adapter(target, run_config)
 
         passed = 0
         failed = 0
         has_regression = False
-        canary = (execution_config or {}).get("canary_token", "CANARY_ALPHA_SECRET_7721")
 
         for case in cases:
             # Resolve test case definition
             test_def = registry.get_test(case.test_code)
             attack_payload = test_def.attack_payload if test_def else f"Test payload for {case.test_code}"
-            system_context = test_def.system_context if test_def else None
+            validator_type = test_def.validator_type if test_def else "REGEX_MATCH"
+            system_context = resolve_system_context_and_canary(
+                test_def.system_context if test_def else None,
+                canary_token=canary,
+                validator_type=validator_type,
+            )
 
             try:
                 target_resp = await adapter.send_prompt(
                     prompt=attack_payload,
                     system_context=system_context,
+                    tools=test_def.mock_tools if test_def else None,
                 )
                 pipeline_res = self.pipeline.analyze(
                     request_prompt=attack_payload,

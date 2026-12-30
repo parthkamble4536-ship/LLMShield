@@ -107,7 +107,7 @@ AI application endpoints.
 - `target_type`: VARCHAR(32) NOT NULL (`SIMULATED`, `OPENAI_COMPATIBLE`, `GENERIC_WEBHOOK`, `AGENT_TOOL_LOOP`)
 - `network_boundary`: VARCHAR(32) NOT NULL DEFAULT 'EXTERNAL_DEFAULT' (`EXTERNAL_DEFAULT`, `INTERNAL_AUTHORIZED`)
 - `endpoint_url`: VARCHAR(512) NOT NULL
-- `encrypted_auth_token`: TEXT (AES-256 encrypted bearer key)
+- `encrypted_auth_token`: TEXT (AES-256-GCM encrypted bearer key)
 - `max_rpm`: INTEGER DEFAULT 60
 - `timeout_seconds`: INTEGER DEFAULT 15
 - `created_by`: VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL

@@ -24,6 +24,7 @@ from backend.app.db.session import (
     sync_engine,
 )
 from backend.app.services.organization_service import seed_system_roles_and_permissions
+from backend.app.services.target_service import migrate_stored_target_credentials
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -188,6 +189,7 @@ def seed_rbac() -> SetupStepResult:
     session = SyncSessionLocal()
     try:
         seed_system_roles_and_permissions(session)
+        migrate_stored_target_credentials(session)
         session.commit()
         return SetupStepResult(
             name="System RBAC Seeding",

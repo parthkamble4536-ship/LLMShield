@@ -19,7 +19,7 @@ As an enterprise AI security testing platform, LLMShield must itself adhere to t
 tests/
 ├── conftest.py                       # Global fixtures: in-memory DB, async client, mock targets
 ├── unit/                             # Unit tests (pure functions, crypto, algorithms)
-│   ├── test_security.py              # Argon2id password hashing, JWT, AES-256 Fernet crypto
+│   ├── test_security.py              # Argon2id password hashing, JWT, AES-256-GCM crypto
 │   ├── test_ed25519_signatures.py    # Ed25519 keygen, signing, public verification, tamper detection
 │   ├── test_rfc8785_canonical_json.py# Strict RFC 8785 JCS test vectors (Unicode, numbers, sorting)
 │   ├── test_hash_chain.py            # SHA-256 ledger chaining, genesis verification, terminal hash

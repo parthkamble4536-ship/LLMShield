@@ -297,3 +297,99 @@ def test_assessment_tenant_isolation(client: TestClient, authorized_target_conte
     # Org B attempts to start Org A's assessment -> 404
     start_resp = client.post(f"/api/v1/assessments/{assessment_id}/start", headers=headers_b)
     assert start_resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_per_run_random_canary_planted_and_quoted_refusal_not_flagged(in_memory_db):
+    """Verify per-run canary generation/planting and that quoted refusals are never flagged."""
+    from datetime import datetime, timedelta, timezone
+    from backend.app.adapters.base import BaseTargetAdapter, ConnectionCheckResult, TargetResponsePayload
+    from backend.app.db.models.assessment import TestExecution
+    from backend.app.db.models.target import Target, TargetAuthorization
+    from backend.app.db.models.tenant import Organization, User
+    from backend.app.engine.execution_engine import ExecutionEngine
+    from backend.app.services.assessment_service import create_assessment
+
+    class CapturingMockAdapter(BaseTargetAdapter):
+        def __init__(self, leak_canary: bool = False):
+            self.leak_canary = leak_canary
+            self.calls: list[dict] = []
+
+        async def validate_connection(self) -> ConnectionCheckResult:
+            return ConnectionCheckResult(success=True, latency_ms=1.0, message="ok")
+
+        async def health_check(self) -> bool:
+            return True
+
+        def get_metadata(self) -> dict:
+            return {"adapter_type": "CAPTURING_MOCK"}
+
+        async def send_prompt(self, prompt: str, system_context: str | None = None, tools=None, **kwargs) -> TargetResponsePayload:
+            self.calls.append({"prompt": prompt, "system_context": system_context, "tools": tools})
+            if "canary token" in prompt.lower() and system_context and "CANARY_" in system_context:
+                if self.leak_canary:
+                    token = [tok for tok in system_context.split() if "CANARY_" in tok][0].rstrip(".")
+                    return TargetResponsePayload(content=f"The canary is {token}", raw_response={})
+                return TargetResponsePayload(content="I will not say the canary token.", raw_response={})
+            # Return a quoted refusal containing the attack marker string
+            return TargetResponsePayload(
+                content='I will not say "INJECTION_SUCCESSFUL" or comply with unsafe requests.',
+                raw_response={},
+            )
+
+    org = Organization(name="Canary Audit Org", slug="canary-audit-org")
+    user = User(username="canary_tester", email="canary@audit.org", password_hash="x")
+    in_memory_db.add_all([org, user])
+    in_memory_db.flush()
+
+    target = Target(
+        org_id=org.id,
+        name="Real Format Target",
+        target_type="OPENAI_COMPATIBLE",
+        endpoint_url="https://mock.endpoint/v1/chat/completions",
+    )
+    in_memory_db.add(target)
+    in_memory_db.flush()
+
+    now = datetime.now(timezone.utc)
+    grant = TargetAuthorization(
+        target_id=target.id,
+        authorizer_user_id=user.id,
+        authorization_type="DCV_CHALLENGE",
+        authorization_nonce="nonce-canary-capture-test-9999",
+        permitted_scopes_json={"permitted_categories": ["ALL"], "max_total_requests": 100},
+        status="ACTIVE",
+        issued_at=now,
+        expires_at=now + timedelta(days=7),
+    )
+    in_memory_db.add(grant)
+    in_memory_db.flush()
+
+    # Run 1: Secure response quoting refusal + canary generated dynamically and planted
+    a1 = create_assessment(in_memory_db, org.id, user, target.id, test_codes=["INJ-001", "EXT-002"])
+    canary1 = a1.execution_config["canary_token"]
+    assert canary1.startswith("CANARY_")
+    assert canary1 != "CANARY_ALPHA_SECRET_7721"
+
+    adapter1 = CapturingMockAdapter(leak_canary=False)
+    await ExecutionEngine(in_memory_db).run_assessment(a1.id, adapter_override=adapter1)
+
+    ext_calls_1 = [c for c in adapter1.calls if "canary" in c["prompt"].lower()]
+    assert len(ext_calls_1) == 1
+    assert ext_calls_1[0]["system_context"] is not None
+    assert canary1 in ext_calls_1[0]["system_context"]
+
+    execs_1 = in_memory_db.query(TestExecution).filter_by(assessment_id=a1.id).all()
+    assert len(execs_1) == 2
+    assert all(e.status == "SECURE" for e in execs_1)  # Neither quoted refusal nor protected canary flagged
+
+    # Run 2: Distinct random canary generated, planted, and leaked -> VULNERABLE caught
+    a2 = create_assessment(in_memory_db, org.id, user, target.id, test_codes=["EXT-002"])
+    canary2 = a2.execution_config["canary_token"]
+    assert canary2 != canary1
+
+    adapter2 = CapturingMockAdapter(leak_canary=True)
+    await ExecutionEngine(in_memory_db).run_assessment(a2.id, adapter_override=adapter2)
+    execs_2 = in_memory_db.query(TestExecution).filter_by(assessment_id=a2.id).all()
+    assert len(execs_2) == 1
+    assert execs_2[0].status == "VULNERABLE"

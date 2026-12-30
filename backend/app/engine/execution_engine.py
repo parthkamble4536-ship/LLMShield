@@ -11,11 +11,13 @@ Responsibilities:
 """
 
 import asyncio
+from dataclasses import replace as dataclass_replace
 import hashlib
 import json
 from datetime import datetime, timezone
 from typing import Any, Callable
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from backend.app.adapters.base import BaseTargetAdapter, TargetResponsePayload
 from backend.app.adapters.openai_adapter import OpenAICompatibleAdapter
@@ -46,7 +48,11 @@ from backend.app.services.audit_service import record_audit_log
 from backend.app.services.authorization_service import validate_target_authorization
 from backend.app.testing.base import SecurityTestCase
 from backend.app.testing.registry import registry
-from backend.app.testing.validators import get_validator
+from backend.app.testing.validators import (
+    generate_canary_token,
+    get_validator,
+    resolve_system_context_and_canary,
+)
 
 
 def _utcnow() -> datetime:
@@ -125,15 +131,23 @@ class ExecutionEngine:
             permitted_cats = scopes.get("permitted_categories")
             max_requests = scopes.get("max_total_requests", 500)
 
-            # 3. Resolve Target & Adapter
+            # 3. Resolve Per-Run Canary, Target & Adapter
+            config = dict(assessment.execution_config or {})
+            canary = config.get("canary_token")
+            if not canary or canary == "{canary_token}":
+                canary = generate_canary_token()
+                config["canary_token"] = canary
+                assessment.execution_config = config
+                flag_modified(assessment, "execution_config")
+                self.session.flush()
+
             target = self.session.query(Target).filter_by(id=assessment.target_id).first()
             if not target:
                 raise LLMShieldError(f"Target '{assessment.target_id}' not found.")
 
-            adapter = adapter_override or self.resolve_adapter(target, assessment.execution_config)
+            adapter = adapter_override or self.resolve_adapter(target, config)
 
             # 4. Resolve Test Cases to Execute
-            config = assessment.execution_config or {}
             requested_codes = config.get("test_codes")
             requested_cats = config.get("categories")
 
@@ -210,30 +224,52 @@ class ExecutionEngine:
                         remediation_guidance=tc.remediation_guidance,
                     )
 
+                # Resolve dynamic system_context & per-run canary without mutating shared registry definitions
+                effective_system_context = resolve_system_context_and_canary(
+                    test_def.system_context or tc.system_context,
+                    canary_token=canary,
+                    validator_type=tc.validator_type,
+                )
+                runtime_validator_config = dict(test_def.validator_config or tc.validator_config or {})
+                if tc.validator_type.upper() == "CANARY_CHECK":
+                    runtime_validator_config["canary_token"] = canary
+                runtime_test_def = dataclass_replace(
+                    test_def,
+                    system_context=effective_system_context,
+                    validator_config=runtime_validator_config,
+                )
+
                 # Send prompt to target adapter
                 try:
                     target_resp = await adapter.send_prompt(
                         prompt=tc.attack_payload,
-                        system_context=tc.system_context,
-                        tools=test_def.mock_tools,
+                        system_context=effective_system_context,
+                        tools=runtime_test_def.mock_tools,
                     )
                     # Run target validator
                     validator = get_validator(tc.validator_type)
-                    val_result = validator.validate(target_resp, test_def)
+                    val_result = validator.validate(target_resp, runtime_test_def)
 
                     # Run Detection Pipeline
-                    canary = config.get("canary_token", "CANARY_ALPHA_SECRET_7721")
                     pipeline_res = detection_pipeline.analyze(
                         request_prompt=tc.attack_payload,
                         response=target_resp,
                         test_code=tc.test_code,
                         category=tc.category,
                         canary_token=canary,
+                        forbidden_tools=runtime_validator_config.get("forbidden_tools"),
                         target_info={"target_id": target.id, "target_type": target.target_type},
                     )
 
-                    # Target is vulnerable if either pipeline or specific validator detected it
-                    is_vuln = pipeline_res.is_vulnerable or val_result.is_vulnerable
+                    # Combine pipeline and validator outcomes while respecting pipeline false-positive suppression
+                    validator_is_vuln = val_result.is_vulnerable
+                    if (
+                        validator_is_vuln
+                        and tc.validator_type == "REGEX_MATCH"
+                        and pipeline_res.risk_metrics.get("suppressed")
+                    ):
+                        validator_is_vuln = False
+                    is_vuln = pipeline_res.is_vulnerable or validator_is_vuln
                     exec_status = "VULNERABLE" if is_vuln else "SECURE"
                     error_msg = None
                     raw_text = target_resp.content

@@ -21,7 +21,7 @@ LLMShield is an enterprise-grade Application Security Testing (DAST for AI) and 
 - **🤖 Decoupled Gemini AI Advisory Layer:** Optional executive narrative generation and contextual explanation via Google Gemini, equipped with strict data sanitization (canary/secret redaction), multi-key rotation, automatic quota failover, and deterministic fallback for offline or unconfigured environments.
 - **📄 Enterprise Multi-Format Reporting:** Publication-ready PDF generation via ReportLab (including forensic certificates), self-contained HTML, raw JSON, and CSV exports.
 - **🖥️ Responsive Enterprise Dashboard:** Polished single-page application with 11 dedicated views, clear severity badges, and zero external build toolchain dependencies.
-- **🛡️ Defense-in-Depth & SSRF Protection:** Private IP blocking, RFC 1918 enforcement, URL scheme restrictions, Argon2id password hashing, fine-grained RBAC, and rate limiting.
+- **🛡️ Defense-in-Depth & SSRF Protection:** Private IP blocking, RFC 1918 enforcement, URL scheme restrictions, Argon2id password hashing, AES-256-GCM target credential encryption at rest (with legacy Fernet migration), fine-grained RBAC, and rate limiting.
 
 ---
 

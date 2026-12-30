@@ -122,5 +122,5 @@ LLMShield solves this by providing a deterministic, auditable, and automated sec
 
 - **NFR-1 (Portability):** Seamless execution on Windows 11 and Kali Linux without platform-specific binary dependencies.
 - **NFR-2 (Performance):** Asynchronous test orchestration handling multi-turn tests without UI freezing.
-- **NFR-3 (Security):** Zero SSRF vulnerability, Argon2id password hashing, AES-256 token encryption at rest, secure HTTP-only sessions, and strict RBAC.
+- **NFR-3 (Security):** Zero SSRF vulnerability, Argon2id password hashing, AES-256-GCM token encryption at rest, secure HTTP-only sessions, and strict RBAC.
 - **NFR-4 (Reliability):** Complete graceful degradation during external API failures.

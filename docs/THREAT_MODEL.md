@@ -42,7 +42,7 @@ LLMShield evaluates external and simulated AI systems. Because it executes adver
 
 ### 2.4 Information Disclosure (Confidentiality & Privacy)
 - **Threat I-1: Leakage of Target API Keys & Credentials:** Target API keys or auth headers stored in plaintext in the database or logs.
-  - *Mitigation:* AES-256 / Fernet encryption of all credentials at rest. Explicit masking in log outputs.
+  - *Mitigation:* AES-256-GCM authenticated encryption of all credentials at rest (with legacy Fernet decryption and migration). Explicit masking in log outputs.
 - **Threat I-2: Leakage of Canaries or Customer Data to Third-Party AI:** LLMShield sends sensitive context or synthetic canaries to the Gemini API during secondary analysis.
   - *Mitigation:* Strict `DataSanitizer` module redacts all canaries, tokens, Authorization headers, and PII before dispatching requests to Gemini.
 

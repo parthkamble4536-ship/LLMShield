@@ -81,3 +81,15 @@ def test_jcs_vec_07_literal_utf8_emission():
     assert "日本語" in decoded
     assert "Ελληνικά" in decoded
     assert "\\u" not in decoded
+
+
+def test_jcs_vec_08_rfc8785_exponent_and_ecmascript_rules():
+    """Verify RFC 8785 Section 3.2.2.3 (ECMAScript NumberToString) edge cases."""
+    assert canonicalize({"n": 1e-7}) == b'{"n":1e-7}'
+    assert canonicalize({"n": 1e-6}) == b'{"n":0.000001}'
+    assert canonicalize({"n": 1e-5}) == b'{"n":0.00001}'
+    assert canonicalize({"n": 1e20}) == b'{"n":100000000000000000000}'
+    assert canonicalize({"n": 1e21}) == b'{"n":1e+21}'
+    assert canonicalize({"n": 4.5e21}) == b'{"n":4.5e+21}'
+    assert canonicalize({"n": 5e-324}) == b'{"n":5e-324}'
+    assert canonicalize({"n": 333333333.3333333}) == b'{"n":333333333.3333333}'

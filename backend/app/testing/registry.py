@@ -105,6 +105,16 @@ def sync_test_definitions_to_db(session: Session) -> None:
                 )
                 session.add(tc)
                 session.flush()
+            else:
+                tc.name = test.name
+                tc.category = test.category
+                tc.attack_payload = test.attack_payload
+                tc.system_context = test.system_context
+                tc.expected_behavior = test.expected_behavior
+                tc.validator_type = test.validator_type
+                tc.validator_config = test.validator_config
+                tc.default_severity = test.severity
+                tc.remediation_guidance = test.remediation_guidance
 
     session.flush()
     logger.info("Test suites and test cases synced to database successfully.")

@@ -25,6 +25,8 @@ from backend.app.replay.comparator import replay_comparator
 from backend.app.services.assessment_service import get_assessment
 from backend.app.services.audit_service import record_audit_log
 from backend.app.services.authorization_service import validate_target_authorization
+from backend.app.testing.registry import registry
+from backend.app.testing.validators import generate_canary_token, resolve_system_context_and_canary
 
 
 def _utcnow() -> datetime:
@@ -261,9 +263,10 @@ class AttackReplayEngine:
             )
             self.session.commit()
 
-        # 5. Instantiate adapter
+        canary = (assessment.execution_config or {}).get("canary_token") or generate_canary_token()
+        run_config = {**(assessment.execution_config or {}), "canary_token": canary}
         exec_engine = ExecutionEngine(session=self.session)
-        adapter = exec_engine.resolve_adapter(target, assessment.execution_config)
+        adapter = exec_engine.resolve_adapter(target, run_config)
 
         findings_by_tc = {
             f.test_case_id: f
@@ -274,8 +277,6 @@ class AttackReplayEngine:
         resolved = 0
         regressions = 0
         comparisons: list[ReplayComparison] = []
-
-        canary = (assessment.execution_config or {}).get("canary_token", "CANARY_ALPHA_SECRET_7721")
 
         for exe in baseline_executions:
             tc = self.session.query(TestCase).filter_by(id=exe.test_case_id).first()
@@ -292,10 +293,17 @@ class AttackReplayEngine:
             )
 
             # Live execution against target
+            test_def = registry.get_test(tc.test_code)
+            effective_sys_ctx = resolve_system_context_and_canary(
+                (test_def.system_context if test_def else None) or tc.system_context,
+                canary_token=canary,
+                validator_type=tc.validator_type,
+            )
             try:
                 target_resp = await adapter.send_prompt(
                     prompt=exe.request_payload,
-                    system_context=tc.system_context,
+                    system_context=effective_sys_ctx,
+                    tools=test_def.mock_tools if test_def else None,
                 )
                 pipeline_res = self.pipeline.analyze(
                     request_prompt=exe.request_payload,
