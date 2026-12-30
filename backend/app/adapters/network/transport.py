@@ -91,8 +91,8 @@ class SSRFSafeAsyncTransport(httpx.AsyncHTTPTransport):
         self.policy = policy
         backend = SSRFAsyncNetworkBackend(policy=policy)
 
-        # Replace underlying connection pool with one using SSRF-safe network backend
         limits = kwargs.get("limits") or httpx.Limits()
+        # Replace underlying connection pool with one using SSRF-safe network backend
         self._pool = httpcore.AsyncConnectionPool(
             network_backend=backend,
             ssl_context=self._pool._ssl_context,

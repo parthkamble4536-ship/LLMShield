@@ -5,7 +5,8 @@ services:
   llmshield-api:
     environment:
       - DEBUG=false
-      - APP_ENV=production
+      - ENVIRONMENT=production
+      - ENABLE_DEMO_ACCOUNTS=false
     logging:
       driver: "json-file"
       options:

@@ -43,16 +43,34 @@ except OSError:
 " 2>/dev/null
 }
 
+# Function to check whether a PID is running and not a zombie (Z)
+is_pid_active() {
+    local pid="$1"
+    if [ -z "${pid}" ] || ! kill -0 "${pid}" 2>/dev/null; then
+        return 1
+    fi
+    if [ -r "/proc/${pid}/stat" ]; then
+        local stat_line state
+        stat_line="$(cat "/proc/${pid}/stat" 2>/dev/null || true)"
+        state="${stat_line##*) }"
+        state="${state%% *}"
+        if [ "${state}" = "Z" ] || [ "${state}" = "X" ]; then
+            return 1
+        fi
+    fi
+    return 0
+}
+
 # Check for existing PID
 if [ -f "${PID_FILE}" ]; then
     EXISTING_PID="$(cat "${PID_FILE}" 2>/dev/null || true)"
-    if [ -n "${EXISTING_PID}" ] && kill -0 "${EXISTING_PID}" 2>/dev/null; then
+    if is_pid_active "${EXISTING_PID}"; then
         echo -e "\033[1;33m[!] LLMShield is already running in background with PID ${EXISTING_PID}.\033[0m"
         echo -e "    Endpoint: http://${HOST}:${PORT}"
         echo -e "    To stop:  ./scripts/linux/stop.sh"
         exit 0
     else
-        # Stale PID file
+        # Stale or zombie PID file
         rm -f "${PID_FILE}"
     fi
 fi
@@ -69,10 +87,29 @@ if [ "${1:-}" = "--daemon" ]; then
     nohup "${VENV_PY}" -m uvicorn backend.app.main:app --host "${HOST}" --port "${PORT}" > data/logs/server.log 2>&1 &
     NEW_PID=$!
     echo "${NEW_PID}" > "${PID_FILE}"
+    chmod 600 data/logs/server.log "${PID_FILE}" 2>/dev/null || true
 
-    # Verify process survived initial startup window
-    sleep 2
-    if kill -0 "${NEW_PID}" 2>/dev/null; then
+    # Wait up to 15s for server process to survive startup and accept HTTP health probes
+    READY=false
+    for _ in $(seq 1 30); do
+        if ! is_pid_active "${NEW_PID}"; then
+            break
+        fi
+        if "${VENV_PY}" -c "
+import sys, urllib.request
+try:
+    with urllib.request.urlopen('http://${HOST}:${PORT}/health', timeout=1.0) as r:
+        sys.exit(0 if r.status == 200 else 1)
+except Exception:
+    sys.exit(1)
+" 2>/dev/null; then
+            READY=true
+            break
+        fi
+        sleep 0.5
+    done
+
+    if [ "${READY}" = true ] && is_pid_active "${NEW_PID}"; then
         echo -e "\033[1;32m[+] LLMShield daemon started successfully (PID: ${NEW_PID})\033[0m"
         echo -e "    API Server:    http://${HOST}:${PORT}"
         echo -e "    Dashboard:     http://${HOST}:${PORT}/dashboard"
@@ -81,7 +118,10 @@ if [ "${1:-}" = "--daemon" ]; then
         echo -e "    To stop:       ./scripts/linux/stop.sh"
         exit 0
     else
-        echo -e "\033[1;31m[-] LLMShield process failed immediately after launch.\033[0m" >&2
+        echo -e "\033[1;31m[-] LLMShield process failed to become ready.\033[0m" >&2
+        if is_pid_active "${NEW_PID}"; then
+            kill -TERM "${NEW_PID}" 2>/dev/null || true
+        fi
         rm -f "${PID_FILE}"
         if [ -f "data/logs/server.log" ]; then
             echo -e "\033[1;33mRecent log output:\033[0m" >&2

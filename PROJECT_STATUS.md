@@ -1,20 +1,20 @@
 # Project Status — LLMShield
 **Enterprise AI Security Testing & Red Teaming Platform**
-*Last Updated: 2026-12-27 | Milestone: Windows Functional Stabilization & GUI Audit Completed*
+*Last Updated: 2026-12-28 | Milestone: Native Kali Linux Verification, Defect Remediation, Docker Validation & CI/CD Setup*
 
 ---
 
 ## 1. Project Health & Workspace Verification
 
-- **Current Milestone:** **Windows Functional Audit, GUI Validation, Bug Remediation, Product Stabilization & Milestone GitHub Sync** (COMPLETED & VERIFIED)
-- **Overall Status:** **WINDOWS READY — NATIVE KALI PHYSICAL VERIFICATION PENDING ON DEDICATED HARDWARE**
-- **Authorized Workspace:** `D:\Projects\LLMShield`
-- **Isolation Confirmation:** **100% Isolated.** Sibling projects remain untouched and outside working scope.
-- **Git Repository:** Branch `main`, synchronized with `origin/main` via sequential milestone commits; CI/CD checked (no `.github/workflows/` defined).
-- **Docker Environment:** Windows Docker Desktop 4.100.1, Engine 29.9.3, WSL2 backend, context `desktop-linux`. Docker storage strictly preserved on `D:\DockerDesktopStorage\DockerDesktopWSL`.
-- **Test Metrics:** **253 automated tests passed in 113.11s (0 failed, 0 skipped) with 88% overall statement coverage (5,536 statements)**.
-- **Docker E2E Metrics:** Rebuilt `llmshield-llmshield-api:latest` (`python:3.13-slim`), **100% pass rate on `scripts/verify_docker_e2e.py`** + live Edge headless CDP GUI workflows against PostgreSQL 16 + Redis 7 (`0` console errors, `0` HTTP failures).
-- **Linux Compatibility:** Real Linux GNU Bash syntax parsing (`bash -n`) verified inside Linux container; native Kali hardware verification remains **PENDING**.
+- **Current Milestone:** **Native Kali Linux Deployment, Full Functional & GUI Acceptance, Defect Remediation (`DEF-KALI-001`–`010`), Docker Validation & GitHub Actions CI Definition**
+- **Overall Status:** **KALI NATIVE & DOCKER VERIFIED LOCALLY — GITHUB PUSH / REMOTE CI VERIFICATION PENDING AUTHENTICATION**
+- **Authorized Native Kali Workspace:** `/home/blaze-talson/.gemini/antigravity/scratch/LLMShield` (Windows baseline verified earlier at `D:\Projects\LLMShield`)
+- **Isolation Confirmation:** **100% Isolated.** Sibling workspaces and host services remain untouched.
+- **Git Repository:** Branch `main` (based on `9711082fc2c96e39cb5ed864e333f1af12400fdd`); `.github/workflows/ci.yml` created and validated locally; push to `origin/main` pending host GitHub authentication.
+- **Environment:** Native Kali GNU/Linux Rolling 2026.4 (Python 3.14.11) + Docker Engine 28.5.2+dfsg4 / Docker Compose 2.40.3-3.
+- **Test Metrics (Kali Linux):** **261 automated tests passed in 76.04s (0 failed, 0 skipped) with 89% overall statement coverage (5,100 statements)** (up from Windows baseline: 253 passed, 88% coverage / 5,536 Python 3.13 statements).
+- **Docker E2E Metrics (Kali Linux):** Rebuilt `llmshield-llmshield-api:latest` (`cryptography 51.0.1`, `PyJWT 2.15.1`), **100% pass rate on `scripts/verify_docker_e2e.py`** + **15/15 Stage I checks** (loopback `127.0.0.1:8000`, `ENVIRONMENT=production`, demo skip, PostgreSQL `pg_dump`/restore drill, DB stop/recovery, Redis restart) + `27/27` Playwright Chromium GUI & `7/7` production auth checks (`0` console errors, `0` unexpected HTTP failures).
+- **Linux Compatibility:** Full native Kali install/start/stop/diagnose/backup/restore lifecycle and GUI/API workflows verified directly on Kali host (`./scripts/linux/diagnose.sh`: `HEALTHY`).
 
 ---
 
@@ -472,4 +472,12 @@
    - Added Findings assessment selector, severity filter, search, and `Promote Regression Case`; added Assessments target column, `Executions` modal, `Cancel`, and double-click lock; added `#audit` (`Audit & Governance`) view; added `Escape`/backdrop modal closing and responsive CSS breakpoints.
 6. **Milestone 6 (Final Verification, Docker Rebuild & Acceptance Report):**
    - Rebuilt `llmshield-llmshield-api:latest`, passed `scripts/verify_docker_e2e.py` + headless Edge CDP browser E2E against Docker Compose (`llmshield-api` + PostgreSQL 16 + Redis 7), verified `.\scripts\windows\diagnose.ps1` (`HEALTHY`), passed **253/253 pytest tests (88% coverage)**, and recorded `READY` status in `audit/windows-functional-stabilization/WINDOWS_STABILIZATION_COMPLETION_REPORT.md`.
-   - **Native Kali physical verification:** Remains **PENDING** until the developer boots the dedicated Kali Linux machine and clones `https://github.com/parthkamble4536-ship/LLMShield.git`.
+   - **Native Kali verification:** Completed on Kali GNU/Linux Rolling 2026.4 (`Python 3.14.11`). Native lifecycle, Playwright GUI/download + production-mode auth workflows, backup/restore + PostgreSQL `pg_dump`/restore drill, `261` pytest cases (`89%` coverage), dependency CVE upgrades (`cryptography 51.0.1`, `PyJWT 2.15.1`), and Linux Docker Compose E2E (`15/15` Stage I checks) passed cleanly; 14 defects (`DEF-KALI-001` through `DEF-KALI-014`) resolved and verified. Detailed evidence lives in `audit/kali/` and `docs/KALI_NATIVE_ACCEPTANCE_REPORT.md`.
+
+---
+
+## Latest Milestone — Native Kali Linux Verification & Final Security Remediation (2026-12-28)
+
+- **Native Deployment & Hardening:** Verified `./scripts/linux/install.sh --dev` idempotency, Python 3.14 packaging compatibility (`pyproject.toml`, `requirements-dev.txt`), `/proc/<pid>/stat` zombie-safe shutdown & readiness polling (`scripts/linux/start.sh`, `stop.sh`), `0600`/`0700` file permissions, and backup/restore (`scripts/linux/backup.sh`, `restore.sh`).
+- **Application, Security & Docker Fixes (`DEF-KALI-001`–`014`):** Preserved `REVOKED`/`EXPIRED` target authorizations across restarts, fixed GUI onclick quoting/XSS escaping & completed-assessment selection, fixed PDF cover ARS overlap & HTML inline search, fixed SSRF-safe `httpcore` transport subclasses (`SyncBackend`/`AutoBackend`), fixed missing `logger` import in security validators, enabled SQLAlchemy `pool_pre_ping=True`, upgraded `cryptography==51.0.1` & `PyJWT==2.15.1` (clearing all 29 direct/patched CVEs), enforced HTTP `401` (`Bearer`) on failed logins, gated demo seeding & quick-login behind `demo_accounts_enabled` with Sign-In/Register UI, restricted Compose binding to `127.0.0.1`, and isolated `DOCKER_ENVIRONMENT` from host `.env`.
+- **Documentation & CI/CD:** Updated `README.md`, `docs/DEPLOYMENT_DOCKER.md`, `docs/KALI_LINUX_DEPLOYMENT.md`, `docs/KALI_NATIVE_VERIFICATION_CHECKLIST.md` (`19/19` `PASS`), regenerated `sbom.json` / `THIRD_PARTY_LICENSES.md`, and hardened SHA-pinned `.github/workflows/ci.yml` + `audit/kali/` reports.

@@ -64,7 +64,9 @@ def seed_system_roles_and_permissions(session: Session) -> None:
 
 
 def seed_default_users_and_organization(session: Session) -> None:
-    """Idempotently seed the default organization and pre-seeded RBAC operator accounts."""
+    """Idempotently seed system roles, default organization, and optional demo accounts."""
+    from backend.app.core.config import settings
+    from backend.app.core.logging import logger
     from backend.app.core.security import hash_password
 
     # 1. Ensure system roles exist
@@ -77,7 +79,11 @@ def seed_default_users_and_organization(session: Session) -> None:
         session.add(default_org)
         session.flush()
 
-    # 3. Pre-configured RBAC system accounts for instant operator role switching
+    if not settings.demo_accounts_enabled:
+        logger.info("Skipping demo RBAC account seeding in non-development environment.")
+        return
+
+    # 3. Pre-configured RBAC demo accounts for dev/test or explicit demo opt-in
     seed_accounts = [
         {
             "username": "admin",
@@ -129,10 +135,10 @@ def seed_default_users_and_organization(session: Session) -> None:
 
 
 def seed_target_authorizations(session: Session) -> None:
-    """Idempotently issue ACTIVE authorization grants for any target that has none.
+    """Idempotently issue ACTIVE authorization grants for legacy targets with zero grant history.
 
-    This runs at startup to ensure targets created before the authorization system
-    was introduced (or via admin scripts) are still assessable from the UI.
+    Targets that already have an authorization record (including REVOKED or EXPIRED)
+    must preserve their explicit governance state across server restarts.
     """
     import secrets
     from datetime import datetime, timezone, timedelta
@@ -141,12 +147,12 @@ def seed_target_authorizations(session: Session) -> None:
     targets = session.query(Target).all()
     seeded = 0
     for target in targets:
-        active = (
+        existing_grant = (
             session.query(TargetAuthorization)
-            .filter_by(target_id=target.id, status="ACTIVE")
+            .filter_by(target_id=target.id)
             .first()
         )
-        if not active:
+        if not existing_grant:
             now = datetime.now(timezone.utc)
             grant = TargetAuthorization(
                 target_id=target.id,

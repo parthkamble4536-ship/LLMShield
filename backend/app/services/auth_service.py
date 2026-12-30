@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from backend.app.db.models.tenant import User
 from backend.app.core.security import hash_password, verify_password, create_access_token
-from backend.app.core.exceptions import LLMShieldError
+from backend.app.core.exceptions import AuthenticationFailedError, LLMShieldError
 
 
 def register_user(session: Session, username: str, email: str, password: str) -> User:
@@ -34,10 +34,10 @@ def authenticate_user(session: Session, username_or_email: str, password: str) -
     ).first()
 
     if not user or not verify_password(password, user.password_hash):
-        raise LLMShieldError("Invalid username or password.", extra={"code": "INVALID_CREDENTIALS"})
+        raise AuthenticationFailedError("Invalid username or password.", extra={"code": "INVALID_CREDENTIALS"})
 
     if not user.is_active:
-        raise LLMShieldError("User account is inactive.", extra={"code": "ACCOUNT_INACTIVE"})
+        raise AuthenticationFailedError("User account is inactive.", extra={"code": "ACCOUNT_INACTIVE"})
 
     token = create_access_token(
         subject=user.id,

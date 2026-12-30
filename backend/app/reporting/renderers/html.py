@@ -654,7 +654,7 @@ def render_html(report: AssessmentReportData, standalone: bool = True) -> str:
             </h2>
 
             <div class="filter-bar">
-                <input type="text" id="findingSearch" class="filter-input" placeholder="Filter findings by title, rule, or category..." onkeyup="filterFindings()">
+                <input type="text" id="findingSearch" class="filter-input" placeholder="Filter findings by title, rule, or category..." oninput="filterFindings()">
                 <select id="severityFilter" class="filter-select" onchange="filterFindings()">
                     <option value="">All Severities</option>
                     <option value="CRITICAL">Critical</option>

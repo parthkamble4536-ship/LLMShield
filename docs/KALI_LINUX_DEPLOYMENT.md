@@ -2,7 +2,7 @@
 
 **Target OS:** Kali Linux Rolling (Debian Testing derivative)  
 **Supported Architectures:** x86_64, aarch64 (ARM64)  
-**Python Runtime:** Python 3.11, 3.12, 3.13  
+**Python Runtime:** Python 3.11, 3.12, 3.13, 3.14  
 **Security Boundary:** Dedicated Non-Root User (`kali`)  
 
 ---
@@ -19,13 +19,13 @@ Before deploying LLMShield on Kali Linux, ensure the system meets these baseline
 
 ## 2. Supported Python Runtime
 
-LLMShield requires Python **3.11 or newer**. Modern Kali Linux rolling releases ship with Python 3.11, 3.12, or 3.13 pre-installed.
+LLMShield requires Python **3.11 or newer**. Modern Kali Linux rolling releases ship with Python 3.11 through 3.14 pre-installed.
 
 Verify your installed Python version:
 ```bash
 python3 --version
 ```
-*Expected: `Python 3.11.x`, `Python 3.12.x`, or `Python 3.13.x`.*
+*Expected: `Python 3.11.x` through `Python 3.14.x` (verified on Kali Rolling 2026.4 with `Python 3.14.11`).*
 
 ---
 
@@ -54,7 +54,7 @@ Clone the repository to your chosen deployment path (e.g. `~/tools/LLMShield` or
 
 ```bash
 cd ~
-git clone https://github.com/your-org/LLMShield.git
+git clone https://github.com/parthkamble4536-ship/LLMShield.git
 cd LLMShield
 ```
 
@@ -99,7 +99,7 @@ python scripts/setup.py
 # 5. Enforce restrictive POSIX access permissions
 mkdir -p data/keys data/backups data/logs
 chmod 700 data data/keys data/backups data/logs
-chmod 600 .env data/llmshield.db data/keys/ed25519_platform.pem 2>/dev/null || true
+chmod 600 .env data/llmshield.db* data/keys/signing_ed25519.key 2>/dev/null || true
 ```
 
 ---
@@ -124,7 +124,7 @@ DATABASE_URL=sqlite+aiosqlite:///./data/llmshield.db
 DATABASE_SYNC_URL=sqlite:///./data/llmshield.db
 
 # Platform Ed25519 Signing Key
-SIGNING_KEY_PATH=./data/keys/ed25519_platform.pem
+SIGNING_KEY_PATH=./data/keys/signing_ed25519.key
 
 # Optional: Google Gemini API Key for AI Advisory Intelligence
 # GEMINI_API_KEY=your_gemini_api_key_here
@@ -156,7 +156,7 @@ If connecting to an external or local PostgreSQL service:
 ## 9. Cryptographic Platform Signing Keys
 
 LLMShield signs all forensic audit checkpoints with an Ed25519 digital signature.
-- The private key is provisioned automatically at `data/keys/ed25519_platform.pem`.
+- The private key is provisioned automatically at `data/keys/signing_ed25519.key` (configurable via `SIGNING_KEY_PATH`).
 - POSIX permissions are strictly locked to `0600` (`-rw-------`).
 - The platform public key is available programmatically via `GET /api/v1/system/public-key`.
 

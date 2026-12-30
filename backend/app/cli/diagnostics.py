@@ -24,6 +24,11 @@ from backend.app.core.crypto import (
 from backend.app.db.session import sync_engine
 
 DEFAULT_INSECURE_SECRET = "insecure-dev-secret-key-change-in-production-min32chars"
+INSECURE_SECRET_PLACEHOLDERS = {
+    DEFAULT_INSECURE_SECRET,
+    "change_me_super_secret_enterprise_jwt_key_32bytes",
+    "generate_a_random_32_byte_hex_string_for_production",
+}
 
 
 @dataclass
@@ -72,7 +77,7 @@ def run_diagnostics() -> DiagnosticReport:
     )
 
     # 3. Security Configuration (SECRET_KEY)
-    if settings.SECRET_KEY == DEFAULT_INSECURE_SECRET:
+    if settings.SECRET_KEY in INSECURE_SECRET_PLACEHOLDERS:
         if settings.ENVIRONMENT in ("production", "staging"):
             has_fail = True
             report.checks.append(
@@ -98,6 +103,16 @@ def run_diagnostics() -> DiagnosticReport:
                 name="Security Secret Key",
                 status="OK",
                 detail=f"Custom cryptographically strong SECRET_KEY configured ({key_len} chars).",
+            )
+        )
+
+    if settings.ENVIRONMENT in ("production", "staging") and settings.demo_accounts_enabled:
+        has_warn = True
+        report.checks.append(
+            DiagnosticCheck(
+                name="Demo Accounts Policy",
+                status="WARN",
+                detail="ENABLE_DEMO_ACCOUNTS is active in a non-development environment. Disable for production hardening.",
             )
         )
 

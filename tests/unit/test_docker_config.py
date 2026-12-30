@@ -78,3 +78,10 @@ def test_compose_yaml_orchestration(repo_root: Path):
     assert "postgres_data" in volumes
     assert "evidence_data" in volumes
     assert "keys_data" in volumes
+
+    # 8. Host binding defaults to loopback and passes ENVIRONMENT consistently
+    api_ports = api_svc.get("ports", [])
+    assert any(str(p).startswith("${API_BIND_HOST:-127.0.0.1}:") for p in api_ports)
+    api_env = api_svc.get("environment", [])
+    assert any("ENVIRONMENT=" in str(item) for item in api_env)
+    assert not any(str(item).startswith("APP_ENV=") for item in api_env)

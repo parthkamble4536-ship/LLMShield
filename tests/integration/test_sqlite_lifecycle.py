@@ -43,3 +43,11 @@ def test_sqlite_in_memory_mode(in_memory_db: Session):
     """Verify in-memory database operates in memory journal mode without errors."""
     mode = in_memory_db.execute(text("PRAGMA journal_mode")).scalar()
     assert str(mode).lower() == "memory", f"Expected in-memory DB mode 'memory', got {mode}"
+
+
+def test_engine_pool_pre_ping_enabled():
+    """Regression (DEF-KALI-010): SQLAlchemy engines must enable pool_pre_ping for DB restart recovery."""
+    from backend.app.db.session import sync_engine, async_engine
+    assert sync_engine.pool._pre_ping is True
+    if async_engine is not None:
+        assert async_engine.sync_engine.pool._pre_ping is True

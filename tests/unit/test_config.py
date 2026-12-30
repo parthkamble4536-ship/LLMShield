@@ -29,3 +29,18 @@ def test_data_and_keys_directories():
     s = Settings()
     assert s.data_dir.exists()
     assert s.keys_dir.exists()
+
+
+def test_app_env_fallback_and_demo_accounts_gating(monkeypatch):
+    """Verify legacy APP_ENV fallback and strict demo account production gating."""
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    monkeypatch.setenv("APP_ENV", "production")
+    s_prod = Settings(_env_file=None)
+    assert s_prod.ENVIRONMENT == "production"
+    assert s_prod.demo_accounts_enabled is False
+
+    s_prod_demo = Settings(_env_file=None, ENVIRONMENT="production", ENABLE_DEMO_ACCOUNTS=True)
+    assert s_prod_demo.demo_accounts_enabled is True
+
+    s_dev = Settings(_env_file=None, ENVIRONMENT="development")
+    assert s_dev.demo_accounts_enabled is True

@@ -60,6 +60,7 @@ def system_status(session: Session = Depends(get_db)) -> dict[str, Any]:
         "app_name": settings.APP_NAME,
         "version": settings.APP_VERSION,
         "environment": settings.ENVIRONMENT,
+        "demo_accounts_enabled": settings.demo_accounts_enabled,
         "database": {
             "is_sqlite": settings.is_sqlite,
             "journal_mode": journal_mode,

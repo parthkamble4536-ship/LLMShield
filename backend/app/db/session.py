@@ -88,6 +88,7 @@ _ensure_sqlite_parent_dir(settings.DATABASE_URL)
 sync_engine = create_engine(
     settings.DATABASE_SYNC_URL,
     echo=settings.DB_ECHO,
+    pool_pre_ping=True,
     future=True,
 )
 
@@ -113,6 +114,7 @@ if any(driver in settings.DATABASE_URL for driver in ["+aiosqlite", "+asyncpg"])
     async_engine = create_async_engine(
         settings.DATABASE_URL,
         echo=settings.DB_ECHO,
+        pool_pre_ping=True,
         future=True,
     )
     AsyncSessionLocal = async_sessionmaker(

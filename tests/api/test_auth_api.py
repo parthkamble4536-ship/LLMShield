@@ -94,7 +94,7 @@ def test_login_success(client: TestClient, registered_user: dict[str, str]):
 
 
 def test_login_invalid_password(client: TestClient, registered_user: dict[str, str]):
-    """Test login with incorrect password returns HTTP 400."""
+    """Test login with incorrect password returns HTTP 401 with Bearer challenge."""
     resp = client.post(
         "/api/v1/auth/login",
         json={
@@ -102,8 +102,48 @@ def test_login_invalid_password(client: TestClient, registered_user: dict[str, s
             "password": "WrongPassword999!",
         },
     )
-    assert resp.status_code == 400
+    assert resp.status_code == 401
+    assert resp.headers.get("www-authenticate") == "Bearer"
     assert "Invalid username or password" in resp.json()["detail"]
+
+
+def test_login_inactive_user_rejected_401(client: TestClient, db_session, registered_user: dict[str, str]):
+    """Test login for an inactive account returns HTTP 401."""
+    from backend.app.db.models.tenant import User
+
+    user = db_session.query(User).filter_by(username=registered_user["username"]).first()
+    assert user is not None
+    user.is_active = False
+    db_session.commit()
+
+    resp = client.post(
+        "/api/v1/auth/login",
+        json={
+            "username_or_email": registered_user["username"],
+            "password": registered_user["password"],
+        },
+    )
+    assert resp.status_code == 401
+    assert resp.headers.get("www-authenticate") == "Bearer"
+    assert "inactive" in resp.json()["detail"].lower()
+
+
+def test_seed_default_users_skipped_in_production(db_session, monkeypatch):
+    """Demo accounts must not be auto-seeded when ENVIRONMENT=production unless opted in."""
+    from backend.app.core.config import settings
+    from backend.app.db.models.tenant import Organization, User
+    from backend.app.services.organization_service import seed_default_users_and_organization
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    monkeypatch.setattr(settings, "ENABLE_DEMO_ACCOUNTS", False)
+
+    seed_default_users_and_organization(db_session)
+    db_session.commit()
+
+    assert db_session.query(Organization).filter_by(slug="default-org").first() is not None
+    assert db_session.query(User).filter_by(email="admin@llmshield.ai").first() is None
+    assert db_session.query(User).filter_by(email="lead@llmshield.ai").first() is None
+    assert db_session.query(User).filter_by(email="auditor@llmshield.ai").first() is None
 
 
 def test_get_current_user_profile(

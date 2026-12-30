@@ -49,14 +49,29 @@ const App = {
   },
 
   async checkAuth() {
+    let demoEnabled = false;
+    try {
+      const statusResp = await fetch(`${api.baseUrl}/api/v1/system/status`);
+      if (statusResp.ok) {
+        const statusData = await statusResp.json();
+        demoEnabled = Boolean(statusData.demo_accounts_enabled);
+      }
+    } catch (err) {
+      console.warn('Failed to fetch system status:', err);
+    }
+    this._demoAccountsEnabled = demoEnabled;
+    this.updateAuthModalMode();
+
     try {
       if (api.token) {
         const me = await api.getMe();
         this.updateUserUI(me);
         await this.loadOrganizations();
-      } else {
-        // Attempt quick dev login with system admin
+      } else if (demoEnabled) {
+        // Auto-login is strictly gated to development/testing or explicit demo opt-in
         await this.quickLogin('admin@llmshield.ai', 'AdminPass123!');
+      } else {
+        this.openModal('authModal');
       }
     } catch (err) {
       console.warn('Initial auth check failed:', err);
@@ -64,15 +79,83 @@ const App = {
     }
   },
 
+  updateAuthModalMode() {
+    const demoSection = document.getElementById('demoQuickLoginSection');
+    if (demoSection) {
+      demoSection.style.display = this._demoAccountsEnabled ? 'block' : 'none';
+    }
+  },
+
+  toggleAuthRegisterMode(showRegister) {
+    const loginForm = document.getElementById('authLoginForm');
+    const regForm = document.getElementById('authRegisterForm');
+    const errBox = document.getElementById('authModalError');
+    const titleEl = document.getElementById('authModalTitle');
+    if (errBox) {
+      errBox.style.display = 'none';
+      errBox.textContent = '';
+    }
+    if (loginForm) loginForm.style.display = showRegister ? 'none' : 'block';
+    if (regForm) regForm.style.display = showRegister ? 'block' : 'none';
+    if (titleEl) titleEl.textContent = showRegister ? 'Create Operator Account' : 'Sign In to LLMShield';
+  },
+
+  async _completeLogin(identifier, password, successPrefix = 'Signed in') {
+    await api.login(identifier, password);
+    const me = await api.getMe();
+    this.updateUserUI(me);
+    await this.loadOrganizations();
+    this.closeModal('authModal');
+    window.showToast(`${successPrefix}: ${me.email} [${me.role || 'ACTIVE'}]`, 'success');
+    this.handleRoute();
+  },
+
+  async submitLoginForm() {
+    const identifier = (document.getElementById('loginUsernameInput')?.value || '').trim();
+    const password = document.getElementById('loginPasswordInput')?.value || '';
+    const errBox = document.getElementById('authModalError');
+    if (errBox) {
+      errBox.style.display = 'none';
+      errBox.textContent = '';
+    }
+    try {
+      await this._completeLogin(identifier, password);
+      const pwInput = document.getElementById('loginPasswordInput');
+      if (pwInput) pwInput.value = '';
+    } catch (err) {
+      if (errBox) {
+        errBox.textContent = err.message || 'Authentication failed';
+        errBox.style.display = 'block';
+      }
+      window.showToast(err.message || 'Authentication failed', 'error');
+    }
+  },
+
+  async submitRegisterForm() {
+    const username = (document.getElementById('registerUsernameInput')?.value || '').trim();
+    const email = (document.getElementById('registerEmailInput')?.value || '').trim();
+    const password = document.getElementById('registerPasswordInput')?.value || '';
+    const errBox = document.getElementById('authModalError');
+    if (errBox) {
+      errBox.style.display = 'none';
+      errBox.textContent = '';
+    }
+    try {
+      await api.register(username, email, password);
+      await this._completeLogin(username, password, 'Registered & signed in');
+      this.toggleAuthRegisterMode(false);
+    } catch (err) {
+      if (errBox) {
+        errBox.textContent = err.message || 'Registration failed';
+        errBox.style.display = 'block';
+      }
+      window.showToast(err.message || 'Registration failed', 'error');
+    }
+  },
+
   async quickLogin(email, password) {
     try {
-      await api.login(email, password);
-      const me = await api.getMe();
-      this.updateUserUI(me);
-      await this.loadOrganizations();
-      this.closeModal('authModal');
-      window.showToast(`Switched operator: ${me.email} [${me.role || 'ACTIVE'}]`, 'success');
-      this.handleRoute();
+      await this._completeLogin(email, password, 'Switched operator');
     } catch (err) {
       console.error('Quick login failed:', err);
       window.showToast(err.message || 'Authentication failed', 'error');
@@ -340,6 +423,17 @@ const App = {
     };
     document.getElementById('pageTitle').textContent = titles[viewName] || 'Dashboard';
 
+    if (!api.token) {
+      this.openModal('authModal');
+      return;
+    }
+
+    if (!api.orgId) {
+      window.showToast('Create an organization workspace to continue.', 'info');
+      this.openCreateOrgModal();
+      return;
+    }
+
     // Trigger loader
     if (this[`load_${viewName}`]) {
       this[`load_${viewName}`]();
@@ -437,7 +531,7 @@ const App = {
                 ? `<button class="btn btn-sm" onclick="App.revokeTarget('${this.escape(t.id)}')">Revoke</button>`
                 : `<button class="btn btn-sm" onclick="App.authorizeTargetBtn('${this.escape(t.id)}')">Authorize</button>`}
               <button class="btn btn-sm" onclick="App.openEditTargetModal('${this.escape(t.id)}')">Edit</button>
-              <button class="btn btn-sm btn-danger" onclick="App.deleteTargetConfirm('${this.escape(t.id)}', '${this.escape(t.name)}')">Delete</button>
+              <button class="btn btn-sm btn-danger" onclick="App.deleteTargetConfirm('${this.escape(t.id)}')">Delete</button>
             </div>
           </td>
         </tr>`;
@@ -600,14 +694,16 @@ const App = {
         </div>
         <div id="finding-advisory-${this.escape(f.id)}" style="margin-top: 12px;"></div>
         <div style="margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px;">
-          <button class="btn btn-sm" onclick="App.promoteFindingToRegression('${this.escape(f.id)}', '${this.escape(f.title)}')">Promote Regression Case</button>
+          <button class="btn btn-sm" onclick="App.promoteFindingToRegression('${this.escape(f.id)}')">Promote Regression Case</button>
           <button class="btn btn-sm btn-primary" onclick="App.promptAdvisory('${this.escape(assessmentId)}', '${this.escape(f.id)}')">Analyze with Gemini AI</button>
         </div>
       </div>
     `).join('');
   },
 
-  async promoteFindingToRegression(findingId, title) {
+  async promoteFindingToRegression(findingId) {
+    const cached = (this._findingsCache || []).find(f => f.id === findingId);
+    const title = cached ? cached.title : findingId;
     try {
       await api.createRegressionCase({ finding_id: findingId, title: `Regression: ${title}`, expected_outcome: 'SECURE' });
       window.showToast('Finding promoted to active regression test case!', 'success');
@@ -647,9 +743,10 @@ const App = {
       });
 
       if (assessments.length > 0) {
+        const preferred = assessments.find(a => a.status === 'COMPLETED') || assessments[0];
         const selectedId = (this.currentAssessmentId && assessments.some(a => a.id === this.currentAssessmentId))
           ? this.currentAssessmentId
-          : assessments[0].id;
+          : preferred.id;
         selector.value = selectedId;
         this.inspectLedger(selectedId);
       } else {
@@ -813,6 +910,10 @@ const App = {
         replaySel.innerHTML = assessments.length
           ? assessments.map(a => `<option value="${this.escape(a.id)}">${this.escape(a.id.substring(0, 8))} (${this.escape(a.status)})</option>`).join('')
           : '<option value="">No assessments available</option>';
+        const completedAss = assessments.find(a => a.status === 'COMPLETED');
+        if (completedAss) {
+          replaySel.value = completedAss.id;
+        }
       }
 
       const regTargetSel = document.getElementById('regTargetSelector');
@@ -1277,7 +1378,9 @@ const App = {
     }
   },
 
-  async deleteTargetConfirm(targetId, name) {
+  async deleteTargetConfirm(targetId) {
+    const t = (this._targetsCache || []).find(item => item.id === targetId);
+    const name = t ? t.name : targetId;
     if (!window.confirm(`Delete target "${name}" and all owned authorizations/assessments?`)) return;
     try {
       await api.deleteTarget(targetId);

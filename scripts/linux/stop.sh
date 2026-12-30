@@ -13,6 +13,24 @@ cd "${REPO_ROOT}"
 PID_FILE="${REPO_ROOT}/data/llmshield.pid"
 PORT="${PORT:-8000}"
 
+# Function to check whether PID is alive and not a zombie (Z/X)
+is_pid_active() {
+    local pid="$1"
+    if [ -z "${pid}" ] || ! kill -0 "${pid}" 2>/dev/null; then
+        return 1
+    fi
+    if [ -r "/proc/${pid}/stat" ]; then
+        local stat_line state
+        stat_line="$(cat "/proc/${pid}/stat" 2>/dev/null || true)"
+        state="${stat_line##*) }"
+        state="${state%% *}"
+        if [ "${state}" = "Z" ] || [ "${state}" = "X" ]; then
+            return 1
+        fi
+    fi
+    return 0
+}
+
 # Function to check whether PID belongs to LLMShield / uvicorn / python
 is_llmshield_process() {
     local pid="$1"
@@ -36,21 +54,21 @@ is_llmshield_process() {
 
 if [ -f "${PID_FILE}" ]; then
     PID="$(cat "${PID_FILE}" 2>/dev/null || true)"
-    if [ -n "${PID}" ] && kill -0 "${PID}" 2>/dev/null; then
+    if is_pid_active "${PID}"; then
         if is_llmshield_process "${PID}" || [ ! -d "/proc/${PID}" ]; then
             echo -e "\033[1;36m[*] Stopping LLMShield server (PID: ${PID})...\033[0m"
             kill -TERM "${PID}" 2>/dev/null || true
 
-            # Graceful termination loop (up to 10 seconds)
+            # Graceful termination loop (up to 10 seconds, checking non-zombie state)
             WAITED=0
-            TIMEOUT=10
-            while kill -0 "${PID}" 2>/dev/null && [ "${WAITED}" -lt "${TIMEOUT}" ]; do
-                sleep 1
+            TIMEOUT=20
+            while is_pid_active "${PID}" && [ "${WAITED}" -lt "${TIMEOUT}" ]; do
+                sleep 0.5
                 WAITED=$((WAITED + 1))
             done
 
-            if kill -0 "${PID}" 2>/dev/null; then
-                echo -e "\033[1;33m[!] Process did not terminate gracefully within ${TIMEOUT}s; escalating to SIGKILL...\033[0m"
+            if is_pid_active "${PID}"; then
+                echo -e "\033[1;33m[!] Process did not terminate gracefully within 10s; escalating to SIGKILL...\033[0m"
                 kill -KILL "${PID}" 2>/dev/null || true
                 sleep 1
             fi

@@ -132,8 +132,8 @@ def create_app() -> FastAPI:
     if os.path.exists(static_dir):
         application.mount("/static", StaticFiles(directory=static_dir), name="static")
 
-    @application.get("/dashboard", include_in_schema=False)
-    @application.get("/app", include_in_schema=False)
+    @application.api_route("/dashboard", methods=["GET", "HEAD"], include_in_schema=False)
+    @application.api_route("/app", methods=["GET", "HEAD"], include_in_schema=False)
     def serve_dashboard() -> Any:
         index_file = os.path.join(static_dir, "index.html")
         if os.path.exists(index_file):
@@ -198,6 +198,7 @@ def create_app() -> FastAPI:
     @application.exception_handler(LLMShieldError)
     async def general_llmshield_error_handler(request: Request, exc: LLMShieldError) -> JSONResponse:
         sc = 400 if type(exc) is LLMShieldError else exc.status_code
+        headers = {"WWW-Authenticate": "Bearer"} if sc == status.HTTP_401_UNAUTHORIZED else None
         return JSONResponse(
             status_code=sc,
             content={
@@ -208,6 +209,7 @@ def create_app() -> FastAPI:
                 "instance": request.url.path,
                 "extra": exc.extra,
             },
+            headers=headers,
         )
 
     @application.exception_handler(RequestValidationError)

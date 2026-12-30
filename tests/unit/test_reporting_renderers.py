@@ -281,3 +281,7 @@ def test_render_pdf_handles_xml_special_chars_and_long_content(sample_report_dat
     html_str = render_html(sample_report_data, standalone=True)
     assert "&lt;img src=x onerror=alert(1)&gt;" in html_str
     assert "Adversarial input bypassed guardrails" in html_str
+    assert 'oninput="filterFindings()"' in html_str
+
+    csv_str = render_csv(sample_report_data)
+    assert "Adversarial input bypassed guardrails with <xml> & special chars." in csv_str

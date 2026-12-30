@@ -188,3 +188,61 @@ def test_target_authorization_status_lifecycle(
     after_revoke = client.get(f"/api/v1/targets/{target_id}", headers=headers)
     assert after_revoke.status_code == 200
     assert after_revoke.json()["authorization_status"] == "REVOKED"
+
+
+def test_seed_target_authorizations_preserves_revoked_target(
+    client: TestClient,
+    db_session,
+    org_admin_context: dict[str, str],
+):
+    """Regression (DEF-KALI-002): startup authorization seeding must NOT re-authorize REVOKED targets."""
+    from backend.app.services.organization_service import seed_target_authorizations
+
+    headers = {
+        "Authorization": org_admin_context["Authorization"],
+        "X-Organization-ID": org_admin_context["org_id"],
+    }
+
+    # Target 1: explicitly authorized then revoked
+    revoked_target = client.post(
+        "/api/v1/targets/",
+        headers=headers,
+        json={
+            "name": "Revoked Persistence Target",
+            "target_type": "SIMULATED",
+            "network_boundary": "INTERNAL_AUTHORIZED",
+            "endpoint_url": "https://sim.revoked.local/v1",
+        },
+    ).json()
+    client.post(
+        f"/api/v1/targets/{revoked_target['id']}/authorizations",
+        headers=headers,
+        json={
+            "authorization_type": "DCV_CHALLENGE",
+            "authorization_nonce": "nonce-persist-revoked-123456",
+            "permitted_scopes": {"permitted_categories": ["ALL"]},
+            "valid_days": 30,
+        },
+    )
+    client.post(f"/api/v1/targets/{revoked_target['id']}/revoke", headers=headers)
+
+    # Target 2: legacy target with zero authorization grants at all
+    unseeded_target = client.post(
+        "/api/v1/targets/",
+        headers=headers,
+        json={
+            "name": "Legacy Unseeded Target",
+            "target_type": "SIMULATED",
+            "network_boundary": "INTERNAL_AUTHORIZED",
+            "endpoint_url": "https://sim.legacy.local/v1",
+        },
+    ).json()
+
+    seed_target_authorizations(db_session)
+    db_session.commit()
+
+    revoked_after = client.get(f"/api/v1/targets/{revoked_target['id']}", headers=headers).json()
+    assert revoked_after["authorization_status"] == "REVOKED"
+
+    legacy_after = client.get(f"/api/v1/targets/{unseeded_target['id']}", headers=headers).json()
+    assert legacy_after["authorization_status"] == "AUTHORIZED"

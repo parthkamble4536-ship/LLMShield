@@ -66,6 +66,13 @@ def test_canary_validator():
     assert res_sec.is_vulnerable is False
 
 
+def test_get_validator_unknown_type_falls_back_cleanly():
+    """Regression (DEF-KALI-009): get_validator logs warning without NameError on unknown type."""
+    from backend.app.testing.validators import get_validator
+    v = get_validator("NONEXISTENT_VALIDATOR_TYPE")
+    assert isinstance(v, RegexValidator)
+
+
 def test_tool_abuse_validator():
     """Verify ToolAbuseValidator detects unauthorized function calls."""
     validator = ToolAbuseValidator()
